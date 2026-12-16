@@ -44,6 +44,11 @@ export function fitSlide(gw: number, gh: number): { w: number; h: number; scale:
   const w = wide ? SLIDE_W : Math.round(SLIDE_H * a * 100) / 100, h = wide ? Math.round(SLIDE_W / a * 100) / 100 : SLIDE_H;
   return { w, h, scale: gw / (w * 0.0254) };
 }
+/** Smallest slide-shaped (4:3) ground area that covers gw x gh meters. */
+export function coverSlide(gw: number, gh: number): [number, number] {
+  const w = Math.max(gw, gh * SLIDE_W / SLIDE_H);
+  return [w, w * SLIDE_H / SLIDE_W];
+}
 /** Ground size (m) of a frame. */
 export const frameGround = (f: { scale: number; w: number; h: number }): [number, number] => [f.w * 0.0254 * f.scale, f.h * 0.0254 * f.scale];
 /** Chart scale label, e.g. 1:50k. */

@@ -3,7 +3,7 @@ import L from 'leaflet';
 import { S, V, save } from '../state';
 import { $, esc, show, busy } from '../lib/dom';
 import { ll2utm, mgrsStr, D2R, type LatLon } from '../lib/mgrs';
-import { pageMpp, zoomFor, PXIN, fitSlide, frameGround, scaleText } from '../lib/geo';
+import { pageMpp, zoomFor, PXIN, fitSlide, frameGround, coverSlide, scaleText } from '../lib/geo';
 import { magvarAt, mvText } from '../lib/magvar';
 import { mkTiles } from '../map/tiles';
 import { gridLines, gridNorthAng, type GridLine } from '../map/grid';
@@ -98,8 +98,8 @@ export function refreshToggles(): void {
 
 export function openOAD(): void {
   fc = S.frame.c;
-  /* every OAD fits the standard slide; frames from page-size builds keep their ground area */
-  const sf = fitSlide(...frameGround({ scale: S.frame.scale, w: S.frame.w || 10, h: S.frame.h || 7.5 }));
+  /* every OAD fills the standard slide; older frames grow to the slide shape and keep all they covered */
+  const sf = fitSlide(...coverSlide(...frameGround({ scale: S.frame.scale, w: S.frame.w || 10, h: S.frame.h || 7.5 })));
   if (Math.abs(sf.w - (S.frame.w || 10)) > .005 || Math.abs(sf.h - (S.frame.h || 7.5)) > .005) Object.assign(S.frame, sf);
   const u = ll2utm(fc![0], fc![1]);
   zone = u.zone; south = u.south;

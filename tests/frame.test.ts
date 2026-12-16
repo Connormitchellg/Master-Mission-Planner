@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { fitSlide, frameGround, scaleText } from '../client/src/lib/geo';
+import { fitSlide, frameGround, coverSlide, scaleText } from '../client/src/lib/geo';
 
 describe('OAD frame fits the slide', () => {
   it('a 4:3 frame fills the slide at its scale', () => {
@@ -21,4 +21,10 @@ describe('OAD frame fits the slide', () => {
     expect(f.w).toBe(10); expect(f.scale).toBeCloseTo(70000, 3);
   });
   it('labels scale', () => { expect(scaleText(50000)).toBe('1:50k'); expect(scaleText(63500)).toBe('1:64k'); });
+  it('older frames grow to the slide shape without losing ground', () => {
+    expect(coverSlide(20000, 5000)).toEqual([20000, 15000]);
+    expect(coverSlide(5000, 10000)).toEqual([10000 * 4 / 3, 10000]);
+    const f = fitSlide(...coverSlide(20000, 5000));
+    expect(f.w).toBe(10); expect(f.h).toBe(7.5);
+  });
 });

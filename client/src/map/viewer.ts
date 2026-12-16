@@ -3,7 +3,7 @@ import L from 'leaflet';
 import { S, save } from '../state';
 import { $, flash, pathD } from '../lib/dom';
 import { ll2utm, utm2ll, mgrsStr, parseLoc, type LatLon } from '../lib/mgrs';
-import { mppAt, distNM, fitSlide, frameGround, scaleText, FRAME_MIN_M, FRAME_MAX_M } from '../lib/geo';
+import { mppAt, distNM, fitSlide, frameGround, coverSlide, scaleText, FRAME_MIN_M, FRAME_MAX_M } from '../lib/geo';
 import { mkTiles, resetGoogleSession } from './tiles';
 import { gridLines, along, mapProj, gridNorthAng } from './grid';
 import { initViewerAirspace } from '../oad/airspace';
@@ -75,12 +75,12 @@ export function drawFrame(): void {
   fr.querySelector('span')!.textContent = `OAD frame  ${(gw / 1000).toFixed(1)} x ${(gh / 1000).toFixed(1)} km  ${scaleText(fitSlide(gw, gh).scale)}  center ${mgrsStr(c[0], c[1], 8)}`;
 }
 
-/** Frame ground size, meters. Older documents stored page inches at a chart scale. */
+/** Frame ground size, meters, always slide-shaped. Older documents stored page inches at a chart scale. */
 function ground(): [number, number] {
   if (!(S.fgw > 0 && S.fgh > 0)) [S.fgw, S.fgh] = frameGround({ scale: S.scale || 50000, w: S.fw || 10, h: S.fh || 7.5 });
+  if (Math.abs(S.fgw * 3 - S.fgh * 4) > 4) [S.fgw, S.fgh] = coverSlide(S.fgw, S.fgh).map(Math.round);
   return [S.fgw, S.fgh];
 }
-const clampM = (v: number) => Math.max(FRAME_MIN_M, Math.min(FRAME_MAX_M, Math.round(v / 10) * 10));
 
 /* The frame rides on the screen, not the ground: pan or zoom and it keeps its place in the view,
    so Build OAD always takes what is inside the frame on screen. */
@@ -106,7 +106,7 @@ export function initViewer(): void {
   $('map').appendChild(vsvg);
   fr = document.createElement('div');
   fr.id = 'frame';
-  fr.innerHTML = '<span></span><i class="h l" data-h="l"></i><i class="h r" data-h="r"></i><i class="h t" data-h="t"></i><i class="h b" data-h="b"></i><i class="h k tl" data-h="tl"></i><i class="h k tr" data-h="tr"></i><i class="h k bl" data-h="bl"></i><i class="h k br" data-h="br"></i><i class="h m" data-h="m" title="Move frame"></i>';
+  fr.innerHTML = '<span></span><i class="h k tl" data-h="tl"></i><i class="h k tr" data-h="tr"></i><i class="h k bl" data-h="bl"></i><i class="h k br" data-h="br"></i><i class="h m" data-h="m" title="Move frame"></i>';
   $('map').appendChild(fr);
 
   $('gkey').value = S.gkey;
@@ -114,7 +114,7 @@ export function initViewer(): void {
   $('snap').checked = S.snap;
   $('vbase').value = S.vbase;
 
-  /* resize the frame: side handles move only that side, corner handles keep its shape */
+  /* resize the frame from a corner: the opposite corner stays put and the frame keeps the slide shape */
   fr.addEventListener('pointerdown', e => {
     const t = e.target as HTMLElement, h = t.dataset.h;
     if (!h) return;
@@ -131,18 +131,10 @@ export function initViewer(): void {
     const mx = e.clientX - fdrag.sx, my = e.clientY - fdrag.sy, h = fdrag.h;
     if (h === 'm') { const ll = map.containerPointToLatLng([fdrag.p0.x + mx, fdrag.p0.y + my]); S.fcen = [ll.lat, ll.lng]; drawFrame(); return; }
     const dx = mx * mPerPx, dy = my * mPerPx;
-    let sx = 0, sy = 0;
-    if (h.length === 2) {
-      sx = h[1] === 'r' ? 1 : -1; sy = h[0] === 'b' ? 1 : -1;
-      let f = Math.max((fdrag.w + sx * dx) / fdrag.w, (fdrag.hh + sy * dy) / fdrag.hh);
-      f = Math.max(FRAME_MIN_M / Math.min(fdrag.w, fdrag.hh), Math.min(FRAME_MAX_M / Math.max(fdrag.w, fdrag.hh), f));
-      S.fgw = Math.round(fdrag.w * f); S.fgh = Math.round(fdrag.hh * f);
-    } else {
-      if (h === 'r') { S.fgw = clampM(fdrag.w + dx); sx = 1; }
-      if (h === 'l') { S.fgw = clampM(fdrag.w - dx); sx = -1; }
-      if (h === 'b') { S.fgh = clampM(fdrag.hh + dy); sy = 1; }
-      if (h === 't') { S.fgh = clampM(fdrag.hh - dy); sy = -1; }
-    }
+    const sx = h[1] === 'r' ? 1 : -1, sy = h[0] === 'b' ? 1 : -1;
+    let f = Math.max((fdrag.w + sx * dx) / fdrag.w, (fdrag.hh + sy * dy) / fdrag.hh);
+    f = Math.max(FRAME_MIN_M / Math.min(fdrag.w, fdrag.hh), Math.min(FRAME_MAX_M / Math.max(fdrag.w, fdrag.hh), f));
+    S.fgw = Math.round(fdrag.w * f); S.fgh = Math.round(fdrag.w * f * 0.75);
     const ox = sx * (S.fgw - fdrag.w) / mPerPx / 2, oy = sy * (S.fgh - fdrag.hh) / mPerPx / 2;
     const ll = map.containerPointToLatLng([fdrag.p0.x + ox, fdrag.p0.y + oy]);
     S.fcen = [ll.lat, ll.lng];
