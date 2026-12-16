@@ -41,7 +41,7 @@ async function vsCompute(sl: Slide): Promise<Coverage> {
   }
   x0 -= 4; y0 -= 4; x1 += 4; y1 += 4;
   const st = Math.max(1.5, Math.sqrt((x1 - x0) * (y1 - y0) / 260000)), nx = Math.ceil((x1 - x0) / st) + 1, ny = Math.ceil((y1 - y0) / st) + 1, mpc = st * M;
-  const clat = LL(PW / 2, PH / 2)[0], z = Math.max(9, Math.min(14, Math.round(Math.log2(156543.03 * Math.cos(clat * D2R) / mpc)))), n = 2 ** z;
+  const clat = LL(PW / 2, PH / 2)[0], z = Math.max(9, Math.min(16, Math.ceil(Math.log2(156543.03 * Math.cos(clat * D2R) / mpc)))), n = 2 ** z;
   const TX = new Float64Array(nx), TY = new Float64Array(ny);
   for (let i = 0; i < nx; i++) TX[i] = mercX(LL(x0 + i * st, PH / 2)[1], n) * 256 - .5;
   for (let j = 0; j < ny; j++) TY[j] = mercY(LL(PW / 2, y0 + j * st)[0], n) * 256 - .5;

@@ -3,7 +3,7 @@ import { S, V, PTS, save, curSlide } from '../state';
 import { $, esc, flash, tw, uid } from '../lib/dom';
 import { D2R, R2D, gridOf, parseLocNear, type LatLon } from '../lib/mgrs';
 import { brg, distNM, M2FT, pad3 } from '../lib/geo';
-import { demLoad, demAt } from '../terrain/dem';
+import { demLoadLine, demAt } from '../terrain/dem';
 import { lowestLos, shotNumbers, type LosAnalysis, type ShotNumbers } from '../analysis/los';
 import type { FiringPoint, OverlayPoint } from '../data/types';
 import { P, LL, PW, PH, fc, mpx, magOf, pagePt } from '../oad/page';
@@ -25,8 +25,8 @@ const tgtOf = (fp: FiringPoint): OverlayPoint | null => fp.tgt ? PTS().find(q =>
 
 /** Profile from the firing point to the TRP every 10 m; each sample = highest terrain within 50 m. */
 export async function analyze(a: LatLon, b: LatLon): Promise<LosAnalysis> {
-  const D = distNM(a, b) * 1852, cl = Math.cos(a[0] * D2R), m = 0.0012;
-  const T = await demLoad(Math.min(a[0], b[0]) - m, Math.min(a[1], b[1]) - m / cl, Math.max(a[0], b[0]) + m, Math.max(a[1], b[1]) + m / cl);
+  const D = distNM(a, b) * 1852, cl = Math.cos(a[0] * D2R);
+  const T = await demLoadLine(a, b, 120);
   const R = 50, off: number[][] = [];
   for (let dx = -R; dx <= R; dx += 10) for (let dy = -R; dy <= R; dy += 10) if (dx * dx + dy * dy <= R * R) off.push([dy / 111320, dx / (111320 * cl)]);
   const N = Math.max(2, Math.ceil(D / 10)), prof: [number, number][] = [];

@@ -4,9 +4,11 @@ import { app, BrowserWindow, ipcMain, Menu, net, protocol, shell } from 'electro
 import { join, normalize, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { PlannerDb } from '../server/src/db.ts';
+import { Terrain, parseTerrainPath } from '../server/src/terrain.ts';
 
 const DIST = join(__dirname, '..', 'dist');
 let db: PlannerDb;
+let terrain: Terrain;
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
 
@@ -38,8 +40,12 @@ function menu(): void {
 
 app.whenReady().then(() => {
   db = new PlannerDb(join(app.getPath('userData'), 'planner.db'));
+  /* Chromium networking: honors system proxy settings */
+  terrain = new Terrain({ fetch: (u, i) => net.fetch(u, i), cacheDir: join(app.getPath('userData'), 'terrain-cache') });
   protocol.handle('app', req => {
     const { pathname } = new URL(req.url);
+    const t = parseTerrainPath(pathname);
+    if (t) return terrain.response(...t);
     const file = normalize(join(DIST, decodeURIComponent(pathname)));
     if (!file.startsWith(DIST + sep)) return new Response('Not found', { status: 404 });
     return net.fetch(pathToFileURL(file).toString());

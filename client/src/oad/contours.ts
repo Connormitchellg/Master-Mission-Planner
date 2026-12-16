@@ -1,10 +1,10 @@
-/* Contour lines from Terrarium elevation tiles, drawn over the OAD page. */
+/* Contour lines from the elevation service, drawn over the OAD page. */
 import { contours } from 'd3-contour';
 import { S } from '../state';
 import { $ } from '../lib/dom';
 import { R2D } from '../lib/mgrs';
 import { M2FT } from '../lib/geo';
-import { demUrl, loadImg, decodeTerrarium } from '../terrain/dem';
+import { demTileZ, MAX_DEM_Z } from '../terrain/dem';
 import { omap, fc, PW, PH } from './page';
 
 interface DemGrid { z: number; cw: number; ch: number; e: Float32Array; px0: number; py0: number }
@@ -13,21 +13,21 @@ let contSeq = 0;
 
 /** Elevation grid (ft) covering the page, in DEM tile pixels at zoom z. */
 function demGrid(): Promise<DemGrid & { k: number; ox: number; oy: number }> {
-  const Z = omap.getZoom(), z = Math.max(8, Math.min(14, Math.round(Z))), k = 2 ** (Z - z);
+  const Z = omap.getZoom(), z = Math.max(8, Math.min(MAX_DEM_Z - 1, Math.round(Z))), k = 2 ** (Z - z);
   const o = omap.project(omap.containerPointToLatLng([0, 0]), Z);
   const m = 24, gx0 = Math.floor((o.x - m) / k), gy0 = Math.floor((o.y - m) / k), gx1 = Math.ceil((o.x + PW + m) / k), gy1 = Math.ceil((o.y + PH + m) / k);
   const tx0 = Math.floor(gx0 / 256), ty0 = Math.floor(gy0 / 256), tx1 = Math.floor(gx1 / 256), ty1 = Math.floor(gy1 / 256);
   const key = [z, tx0, ty0, tx1, ty1].join('/');
   if (demCache.key === key) return demCache.p!.then(g => Object.assign({}, g, { k, ox: o.x, oy: o.y }));
-  const cw = (tx1 - tx0 + 1) * 256, ch = (ty1 - ty0 + 1) * 256, cv = document.createElement('canvas');
-  cv.width = cw; cv.height = ch;
-  const cx = cv.getContext('2d', { willReadFrequently: true })!;
+  const cw = (tx1 - tx0 + 1) * 256, ch = (ty1 - ty0 + 1) * 256, n = cw * ch, e = new Float32Array(n);
   const jobs: Promise<void>[] = [];
   for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++)
-    jobs.push(loadImg(demUrl(z, tx, ty)).then(i => cx.drawImage(i, (tx - tx0) * 256, (ty - ty0) * 256)));
+    jobs.push(demTileZ(z, tx, ty).then(a => {
+      if (!a) throw new Error('tile');
+      const ox = (tx - tx0) * 256, oy = (ty - ty0) * 256;
+      for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) e[(oy + j) * cw + ox + i] = a[j * 256 + i] * M2FT;
+    }));
   const p = Promise.all(jobs).then(() => {
-    const d = cx.getImageData(0, 0, cw, ch).data, n = cw * ch, e = new Float32Array(n);
-    for (let i = 0; i < n; i++) { const j = i * 4; e[i] = decodeTerrarium(d[j], d[j + 1], d[j + 2]) * M2FT; }
     /* light 3x3 smoothing so lines are not jagged */
     const s = new Float32Array(n);
     for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {

@@ -24,6 +24,20 @@ npm run dist
 
 Then run `release\Master-Mission-Planner-Setup-<version>.exe`. It installs for the current user and adds desktop and Start menu shortcuts. Running a newer installer updates the app in place; the data file is kept. Each pull request also builds the installer in GitHub Actions (artifact "Master-Mission-Planner-Setup").
 
+### Elevation data
+
+Contours, elevation analysis, LOS comms and threat WEZ use one elevation service (`server/src/terrain.ts`). Each 256 px Web Mercator tile is filled per pixel from the best source that covers it:
+
+| Area | Source | Resolution |
+|---|---|---|
+| US, zoom 15+ | USGS 3DEP dynamic service, bare earth (1 m lidar where flown) | 1 to 10 m |
+| US | USGS 3DEP 1/3 arc-second | 10 m |
+| Japan | GSI DEM 5A (lidar), 5B/5C, then DEM 10B | 5 to 10 m |
+| Everywhere else | Copernicus GLO-30 (surface model: includes trees and buildings) | 30 m |
+| Fallback | AWS Terrarium (SRTM-based mix) | 30 m |
+
+Heights are MSL. Complete tiles are cached under `%APPDATA%\Master Mission Planner\terrain-cache` (2 GB cap, oldest removed first). A source that keeps failing is skipped for two minutes. Data: USGS 3DEP (public domain), GSI Japan (出典: 国土地理院), Copernicus DEM GLO-30 (© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA).
+
 ### Import and export
 
 The start page has Import and Export. Import reads the planner's own export and the old OAD Builder's export file.
@@ -54,6 +68,6 @@ client/            browser app (TypeScript, Leaflet, d3-contour)
   src/slides/      start page and slide bar, elevation analysis, LOS comms / threat WEZ
   src/io/          import and export
 electron/          desktop shell: window, app:// pages, data file over IPC
-server/src/        SQLite storage (node:sqlite), shared by the desktop app; Express server for browser mode
+server/src/        SQLite storage (node:sqlite) and the elevation service (terrain.ts), shared by the desktop app; Express server for browser mode
 tests/             unit tests
 ```

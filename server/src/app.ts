@@ -3,6 +3,7 @@ import express from 'express';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { PlannerDb } from './db.ts';
+import type { Terrain } from './terrain.ts';
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
@@ -33,6 +34,8 @@ export interface AppOptions {
   staticDir?: string;
   /** Ports the app is reached on: the server port, plus the Vite dev server in development. */
   ports: number[];
+  /** Elevation tiles at /api/terrain/z/x/y. */
+  terrain?: Terrain;
 }
 
 export function createApp(db: PlannerDb, opts: AppOptions): express.Express {
@@ -56,6 +59,14 @@ export function createApp(db: PlannerDb, opts: AppOptions): express.Express {
   app.put('/api/state', put);
   /* sendBeacon on tab close can only POST */
   app.post('/api/state', put);
+
+  const terrain = opts.terrain;
+  if (terrain) app.get('/api/terrain/:z/:x/:y', async (req, res) => {
+    const r = await terrain.response(Number(req.params.z), Number(req.params.x), Number(req.params.y));
+    res.status(r.status);
+    r.headers.forEach((v, k) => res.setHeader(k, v));
+    res.send(Buffer.from(await r.arrayBuffer()));
+  });
 
   const staticDir = opts.staticDir;
   if (staticDir && existsSync(staticDir)) {
