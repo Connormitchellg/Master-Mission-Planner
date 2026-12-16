@@ -4,7 +4,7 @@ import { S, V, save, curSlide } from '../state';
 import { $, esc, flash, tw, uid } from '../lib/dom';
 import { gridOf, parseLocNear } from '../lib/mgrs';
 import { FT } from '../lib/geo';
-import { minVisAlt, haFactors, haCombine, haColor, type HaFactors, type HaInput } from '../analysis/hamap';
+import { minVisAlt, buffered, haMeasure, haScore, haCellAt, haColor, type HaCell, type HaMeasure, type HaInput } from '../analysis/hamap';
 import { THREATS, thRange } from '../analysis/threats';
 import type { CoveragePoint, HaMap, OverlayPoint, Slide } from '../data/types';
 import { P, LL, PW, PH, ROT, fc, mpx, pagePt } from './page';
@@ -14,14 +14,15 @@ import { adding, draft, setMode, stopAdd } from './overlayEditor';
 import { missile } from '../slides/coverage';
 
 export const HM_ADD: Record<'HC' | 'HT', string> = { HC: '+ Place comm point', HT: '+ Place threat' };
-const WN = ['Comms LOS', 'Threat', 'Sensor'];
 
-const newHm = (): HaMap => ({ on: false, op: 45, w: [5, 5, 5], trps: [], cp: [], th: [], rng: 8, lo: 100, hi: 2000 });
+const W0 = [5, 10, 7, 3];
+const newHm = (): HaMap => ({ on: false, op: 45, w: [...W0], trps: [], cp: [], th: [], rng: 8, lo: 100, hi: 2000 });
 /** Heat map of the open OAD slide, or null on analysis slides. */
 const hmSlide = (): Slide | null => { const s = curSlide(); return s.type === 'oad' && s.id ? s : null; };
 const hmOf = (sl: Slide): HaMap => {
   if (!sl.hm) sl.hm = newHm();
   const h = sl.hm;
+  while (h.w.length < W0.length) h.w.push(W0[h.w.length]);
   h.trps = h.trps.filter(id => trps().some(t => t.id === id));
   return h;
 };
@@ -30,7 +31,7 @@ const selTrps = (h: HaMap): OverlayPoint[] => trps().filter(t => h.trps.includes
 /* ---------- compute ---------- */
 
 interface Fields { tg: TerrainGrid; I: HaInput }
-interface Entry { key: string; busy: boolean; fine: boolean; f?: Fields; err?: string; fk?: string; F?: HaFactors; ik?: string; img?: string; sc?: Float32Array | null }
+interface Entry { key: string; busy: boolean; fine: boolean; f?: Fields; err?: string; fk?: string; F?: HaMeasure; ik?: string; img?: string; sc?: Float32Array | null }
 const HMC = new Map<string, Entry>();
 
 function fieldKey(h: HaMap): string {
@@ -49,14 +50,20 @@ async function compute(h: HaMap, cells: number): Promise<Fields> {
   const { G, nx, ny, mpc } = tg, M = mpx();
   const at = (v: { lat: number; lon: number }) => { const [x, y] = P(v.lat, v.lon); return { x: (x - tg.x0) / tg.st, y: (y - tg.y0) / tg.st }; };
   const I: HaInput = { G, nx, ny, mpc, trps: [], com: [], thr: [] };
+  /* TRP and comms LOS over terrain buffered 50 m (conservative); threat masking over bare terrain */
+  const O = buffered(G, nx, ny, mpc, 50);
   for (const t of ts) {
     const c = at(t);
     await tick();
     const i = Math.max(0, Math.min(nx - 1, Math.round(c.x))), j = Math.max(0, Math.min(ny - 1, Math.round(c.y)));
-    I.trps.push({ ...c, z: G[j * nx + i], f: minVisAlt(G, nx, ny, mpc, { ...c, htM: 2, maxCells: h.rng * 1000 / mpc }) });
+    I.trps.push({ ...c, z: G[j * nx + i], f: minVisAlt(G, nx, ny, mpc, { ...c, htM: 2, maxCells: h.rng * 1000 / mpc }, O) });
   }
-  for (const v of cps) { await tick(); I.com.push(minVisAlt(G, nx, ny, mpc, { ...at(v), htM: (+v.ht || 0) * FT, maxCells: 1e9 })); }
-  for (const v of ths) { await tick(); I.thr.push(minVisAlt(G, nx, ny, mpc, { ...at(v), htM: (+v.ht || 0) * FT, maxCells: +v.rng! * 1000 / M / tg.st })); }
+  for (const v of cps) { await tick(); I.com.push(minVisAlt(G, nx, ny, mpc, { ...at(v), htM: (+v.ht || 0) * FT, maxCells: 1e9 }, O)); }
+  for (const v of ths) {
+    await tick();
+    const c = at(v), rc = +v.rng! * 1000 / M / tg.st;
+    I.thr.push({ ...c, rc, f: minVisAlt(G, nx, ny, mpc, { ...c, htM: (+v.ht || 0) * FT, maxCells: rc }) });
+  }
   return { tg, I };
 }
 
@@ -91,11 +98,11 @@ function result(sl: Slide, h: HaMap): Entry {
 function scored(r: Entry, h: HaMap): void {
   if (!r.f) return;
   const { I, tg } = r.f, fk = [h.lo, h.hi, h.rng].join(), N = tg.nx * tg.ny;
-  if (r.fk !== fk) { r.F = haFactors(I, { minAgl: h.lo * FT, maxAgl: Math.max(h.lo, h.hi) * FT, slantM: h.rng * 1000 }); r.fk = fk; r.ik = undefined; }
+  if (r.fk !== fk) { r.F = haMeasure(I, { minAgl: h.lo * FT, maxAgl: Math.max(h.lo, h.hi) * FT, slantM: h.rng * 1000 }); r.fk = fk; r.ik = undefined; }
   const ik = fk + '|' + h.w.join();
   if (r.ik === ik) return;
   r.ik = ik;
-  r.sc = haCombine(r.F!, h.w, N);
+  r.sc = haScore(r.F!, h.w);
   if (!r.sc) { r.img = ''; return; }
   const c = document.createElement('canvas');
   c.width = tg.nx; c.height = tg.ny;
@@ -163,12 +170,12 @@ export function hmReadout(x: number, y: number): string {
   if (!r || !r.f || !r.F || !r.sc) return '';
   const t = r.f.tg, i = Math.round((x - t.x0) / t.st), j = Math.round((y - t.y0) / t.st);
   if (i < 0 || j < 0 || i >= t.nx || j >= t.ny) return '';
-  const id = j * t.nx + i, F = r.F, p: string[] = [`HA ${Math.round(r.sc[id] * 100)}`];
-  const ft = (m: number) => Math.round(m / FT / 10) * 10;
-  if (F.senAgl) p.push(isNaN(F.senAgl[id]) ? 'TRP NO LOS' : `TRP ${ft(F.senAgl[id])}’ AGL`);
-  if (F.comOk) p.push(F.comOk[id] ? 'COMMS' : 'NO COMMS');
-  if (F.thrSt) p.push(['CLEAR', 'MASKED', 'EXPOSED'][F.thrSt[id]]);
-  if (!F.senAgl) p.push(`${ft(F.agl[id])}’ AGL`);
+  const c = haCellAt(r.F, sl.hm.w, j * t.nx + i, true) as HaCell, ft = (m: number) => Math.round(m / FT / 10) * 10;
+  if (isNaN(c.agl)) return 'HA 0  EXPOSED';
+  const nT = r.f.I.trps.length, p: string[] = [`HA ${Math.round(r.sc[j * t.nx + i] * 100)}`, `${ft(c.agl)}’ AGL`];
+  if (nT) p.push(c.seen === nT ? `TRP ${(c.slant / 1000).toFixed(1)} KM` : `TRP ${c.seen}/${nT}`);
+  if (c.com != null) p.push(c.com ? 'COMMS' : isNaN(c.climb) ? 'NO COMMS' : `COMMS +${ft(c.climb)}’`);
+  if (c.margin != null) p.push(!isFinite(c.margin) ? 'OUTSIDE WEZ' : `MASKED ${ft(c.margin)}’`);
   return p.join('  ');
 }
 
@@ -216,7 +223,7 @@ export function initHM(): void {
   const upd = (f: (h: HaMap) => void, ed = false) => { const sl = hmSlide(); if (!sl) return; f(hmOf(sl)); save(); if (ed) hmEditor(); drawHM(); };
   $('hmon').onchange = () => upd(h => { h.on = ($('hmon') as HTMLInputElement).checked; });
   $('hmop').oninput = () => upd(h => { h.op = +$('hmop').value; });
-  [0, 1, 2].forEach(k => {
+  [0, 1, 2, 3].forEach(k => {
     $('hmw' + k).oninput = () => upd(h => { h.w[k] = +$('hmw' + k).value; $('hmw' + k + 'v').textContent = String(h.w[k]); });
   });
   const num = (id: string, f: (h: HaMap, n: number) => void, min: number) => {
