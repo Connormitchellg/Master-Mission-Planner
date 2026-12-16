@@ -10,7 +10,8 @@ const host = process.env.HOST || '127.0.0.1';
 const dbFile = process.env.PLANNER_DB || join(root, 'data', 'planner.db');
 
 const db = new PlannerDb(dbFile);
-const app = createApp(db, join(root, 'dist'));
+const devPort = Number(process.env.DEV_PORT || 5173);
+const app = createApp(db, { staticDir: join(root, 'dist'), ports: [port, devPort] });
 const server = app.listen(port, host, () => {
   console.log(`Mission planner running at http://localhost:${port}`);
   console.log(`Data file: ${dbFile}`);
