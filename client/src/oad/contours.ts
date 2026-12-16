@@ -1,7 +1,7 @@
 /* Contour lines from the elevation service, drawn over the OAD page. */
 import { contours } from 'd3-contour';
 import { S } from '../state';
-import { $ } from '../lib/dom';
+import { $, busy } from '../lib/dom';
 import { R2D } from '../lib/mgrs';
 import { M2FT } from '../lib/geo';
 import { demTileZ, MAX_DEM_Z } from '../terrain/dem';
@@ -48,10 +48,12 @@ function demGrid(): Promise<DemGrid & { k: number; ox: number; oy: number }> {
 
 export function drawContours(): void {
   const svg = $('ocont'), seq = ++contSeq;
-  if (S.obase !== 'contour' || !fc) { svg.innerHTML = ''; return; }
+  if (S.obase !== 'contour' || !fc) { svg.innerHTML = ''; busy('cont', false); return; }
+  busy('cont', true);
   const iv = Math.max(5, +S.cint || 50), ix = Math.max(2, +S.cidx || 5);
   demGrid().then(g => {
     if (seq !== contSeq) return;
+    busy('cont', false);
     /* only contour the cells that land on the page */
     let lo = 1e9, hi = -1e9;
     const X0 = Math.max(0, Math.floor(g.ox / g.k - g.px0)), Y0 = Math.max(0, Math.floor(g.oy / g.k - g.py0));
@@ -108,5 +110,5 @@ export function drawContours(): void {
       return `<text x="${l.x}" y="${l.y}" transform="rotate(${a.toFixed(0)} ${l.x} ${l.y})" dy="3" text-anchor="middle" font-family="Arial" font-size="9" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">${Math.round(l.v)}</text>`;
     }).join('');
     svg.innerHTML = `<rect width="${OW}" height="${OH}" fill="#fff"/><path d="${minor}" fill="none" stroke="#6b6b6b" stroke-width=".6"/><path d="${major}" fill="none" stroke="#2b2b2b" stroke-width="1.3"/>${lt}`;
-  }).catch(() => { if (seq === contSeq) svg.innerHTML = ''; });
+  }).catch(() => { if (seq === contSeq) { svg.innerHTML = ''; busy('cont', false); } });
 }

@@ -43,8 +43,8 @@ const blk = (x: number, y: number, t: string, anchorR?: boolean) => {
   const w = tw(t, F_ALT) + 8, x0 = anchorR ? x - w : x;
   return `<rect x="${x0}" y="${y}" width="${w}" height="14" fill="#000"/><text x="${x0 + w / 2}" y="${y + 10.5}" text-anchor="middle" fill="#fff" font-family="Arial" font-weight="700" font-size="10">${esc(t)}</text>`;
 };
-/** Map symbols keep the same size relative to the page as on a standard 10 x 7.5 in page. */
-export const SK = (): number => Math.min(PW / 1000, PH / 750) * (S.sscale || 1);
+/** Map symbol scale: the user's size setting. Every OAD sits on the standard slide. */
+export const SK = (): number => S.sscale || 1;
 /** Reference charts are printed at 60%, so IPs and waypoints are drawn 1.3x to match them against the 1 km grid. */
 export const KF = (p: OverlayPoint | null | undefined): number => (p && (p.kind === 'IP' || p.kind === 'W')) ? 1.3 : 1;
 const TS = (x: number, y: number, k: number, inner: string, extra = '') => `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${k.toFixed(4)})" ${extra}>${inner}</g>`;

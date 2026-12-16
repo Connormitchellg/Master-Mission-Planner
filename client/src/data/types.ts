@@ -140,8 +140,12 @@ export interface Master extends Scope { missions: Scope[] }
 export interface ViewState {
   center?: LatLon;
   zoom?: number;
-  scale?: number;
   snap?: boolean;
+  /** OAD frame ground size, meters. */
+  fgw?: number;
+  fgh?: number;
+  /** Legacy frame: page inches at a chart scale. */
+  scale?: number;
   fw?: number;
   fh?: number;
   fcen?: LatLon | null;

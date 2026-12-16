@@ -1,9 +1,9 @@
 /* OAD page: the framed map rendered at chart scale with its layers and info blocks. */
 import L from 'leaflet';
 import { S, V, save } from '../state';
-import { $, esc, show } from '../lib/dom';
+import { $, esc, show, busy } from '../lib/dom';
 import { ll2utm, mgrsStr, D2R, type LatLon } from '../lib/mgrs';
-import { pageMpp, zoomFor, PXIN } from '../lib/geo';
+import { pageMpp, zoomFor, PXIN, fitSlide, frameGround, scaleText } from '../lib/geo';
 import { magvarAt, mvText } from '../lib/magvar';
 import { mkTiles } from '../map/tiles';
 import { gridLines, gridNorthAng, type GridLine } from '../map/grid';
@@ -65,14 +65,15 @@ export const magOf = (t: number): number => t - magvar();
 
 let oLayer: L.TileLayer | null = null;
 export function setOBase(k: string): void {
-  if (oLayer) { omap.removeLayer(oLayer); oLayer = null; }
+  if (oLayer) { omap.removeLayer(oLayer); oLayer = null; busy('tiles', false); }
   const ct = k === 'contour';
   ['cintrow', 'cidxrow'].forEach(i => { $(i).style.display = ct ? '' : 'none'; });
   ['bri', 'con'].forEach(i => { ($(i).closest('.f') as HTMLElement).style.display = ct ? 'none' : ''; });
   $('tonebtns').style.display = ct ? 'none' : '';
   if (ct) { S.obase = k; save(); $('ocont').style.display = ''; drawContours(); return; }
   $('ocont').style.display = 'none';
-  oLayer = mkTiles(k === 'topo' ? 'topo' : (S.isrc || 'img'), () => setOBase(S.obase), k === 'topo' ? null : { tileSize: 128, zoomOffset: 1 }).addTo(omap);
+  oLayer = mkTiles(k === 'topo' ? 'topo' : (S.isrc || 'img'), () => setOBase(S.obase), k === 'topo' ? null : { tileSize: 128, zoomOffset: 1 });
+  oLayer.on('loading', () => busy('tiles', true)).on('load', () => busy('tiles', false)).addTo(omap);
   $('omap').classList.toggle('gray', k !== 'img');
   $('omap').classList.toggle('col', k === 'img');
   S.obase = k;
@@ -97,9 +98,12 @@ export function refreshToggles(): void {
 
 export function openOAD(): void {
   fc = S.frame.c;
+  /* every OAD fits the standard slide; frames from page-size builds keep their ground area */
+  const sf = fitSlide(...frameGround({ scale: S.frame.scale, w: S.frame.w || 10, h: S.frame.h || 7.5 }));
+  if (Math.abs(sf.w - (S.frame.w || 10)) > .005 || Math.abs(sf.h - (S.frame.h || 7.5)) > .005) Object.assign(S.frame, sf);
   const u = ll2utm(fc![0], fc![1]);
   zone = u.zone; south = u.south;
-  PW = Math.round((S.frame.w || 10) * PXIN); PH = Math.round((S.frame.h || 7.5) * PXIN);
+  PW = Math.round(S.frame.w * PXIN); PH = Math.round(S.frame.h * PXIN);
   $('page').style.width = PW + 'px'; $('page').style.height = PH + 'px';
   for (const id of ['ogrid', 'osua', 'ohm', 'opts', 'oelev', 'ovs', 'ovsx']) $(id).setAttribute('viewBox', `0 0 ${PW} ${PH}`);
   fit();
@@ -114,7 +118,8 @@ export function openOAD(): void {
   $('obase').value = S.obase;
   setOBase(S.obase);
   $('fcenter').textContent = mgrsStr(fc![0], fc![1], 8);
-  $('fscale').textContent = `1:${S.frame.scale / 1000}k  ${S.frame.w || 10} x ${S.frame.h || 7.5} in`;
+  const [gw, gh] = frameGround(S.frame);
+  $('fscale').textContent = `${scaleText(S.frame.scale)}  ${(gw / 1000).toFixed(1)} x ${(gh / 1000).toFixed(1)} km`;
   $('pw').value = S.pw; $('pt').value = S.pt;
   $('cint').value = S.cint; $('cidx').value = S.cidx;
   $('bscale').value = String(Math.round((S.bscale || 1) * 100));
@@ -149,7 +154,7 @@ export function renderAll(): void {
     + S.comm.map((r: string[], i: number) => `<tr class="${i % 2 ? 'g' : ''}">${r.map(v => `<td>${esc(v)}</td>`).join('')}</tr>`).join('');
   $('el-stack').firstElementChild!.innerHTML = S.stack.map((r: string[]) => `<tr>${r.map(v => `<td>${esc(v)}</td>`).join('')}</tr>`).join('');
   $('el-tpl').textContent = S.tpl;
-  const d = S.data, parts = [`OCA ${d.oca || '____'}FT.`, `1:${S.frame.scale / 1000}k`];
+  const d = S.data, parts = [`OCA ${d.oca || '____'}FT.`, scaleText(S.frame.scale)];
   if (d.zoom) parts.push(d.zoom + '%');
   parts.push(`CNTR ${d.cntr || ''}.`);
   parts.push(`BINGO: ${d.bingo || '___'}#`);
