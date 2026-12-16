@@ -1,28 +1,39 @@
 # Master Mission Planner
 
-Mission planning and brief product generation. Runs on your own computer: a small local server keeps all data in one SQLite file, and the app opens in your browser. Map imagery, elevation and airspace data load from the internet.
+Mission planning and brief product generation, as a Windows desktop app with a local SQLite data file.
 
-## Run it
+## Desktop app
 
-1. Install Node.js 22 or newer (LTS) from https://nodejs.org.
-2. Windows: double-click `Start Planner.bat`. Other systems: `npm install`, then `npm start`.
-3. Open http://localhost:5178.
+The planner is a Windows desktop app: its own window, started from the desktop icon. All data is saved in one file on this computer:
 
-Data is stored in `data/planner.db`. Copy that file to back it up.
+```
+%APPDATA%\Master Mission Planner\planner.db
+```
 
-## Bring over missions from the OAD Builder file
+File > Open data folder shows it. Copy that file to back it up. Map imagery, elevation and airspace still load from the internet.
 
-1. Open the old `oad-builder.html` (the updated copy with the Export button) in the same browser you used before.
-2. On its start page, click **Export**. This saves `oad-builder-export.json`.
-3. In the planner start page, click **Import** and pick that file.
+### Install or update
 
-Import into a new planner replaces the empty starting data. Import into a planner that already has work adds the imported master missions; a master mission with the same id is replaced. The planner's own **Export** writes a file that **Import** reads back.
+On the Windows computer, from this repository:
+
+```
+git pull
+npm ci
+npm run dist
+```
+
+Then run `release\Master-Mission-Planner-Setup-<version>.exe`. It installs for the current user and adds desktop and Start menu shortcuts. Running a newer installer updates the app in place; the data file is kept. Each pull request also builds the installer in GitHub Actions (artifact "Master-Mission-Planner-Setup").
+
+### Import and export
+
+The start page has Import and Export. Import reads the planner's own export and the old OAD Builder's export file.
 
 ## Development
 
 ```
 npm install
-npm run dev        # API server on 5178 + Vite on http://localhost:5173
+npm run desktop    # build and open the desktop app
+npm run dev        # browser mode: API server on 5178 + Vite on http://localhost:5173
 npm test           # unit tests (vitest)
 npm run typecheck
 ```
@@ -42,6 +53,7 @@ client/            browser app (TypeScript, Leaflet, d3-contour)
   src/oad/         OAD page: contours, blocks, overlays, tables, editors, airspace
   src/slides/      start page and slide bar, elevation analysis, LOS comms / threat WEZ
   src/io/          import and export
-server/src/        Node server (Express) and SQLite storage (node:sqlite)
+electron/          desktop shell: window, app:// pages, data file over IPC
+server/src/        SQLite storage (node:sqlite), shared by the desktop app; Express server for browser mode
 tests/             unit tests
 ```

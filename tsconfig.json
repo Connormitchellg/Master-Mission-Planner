@@ -14,5 +14,5 @@
     "verbatimModuleSyntax": false,
     "types": ["node"]
   },
-  "include": ["client/src", "server/src", "tests"]
+  "include": ["client/src", "server/src", "electron", "tests"]
 }
