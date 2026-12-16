@@ -69,12 +69,12 @@ export interface CoveragePoint {
   rng?: number | string | null;
 }
 
-/** HA heat map on an OAD slide. Weights in the order comms, threat, sensor (0-10). */
+/** HA heat map on an OAD slide. Weights in the order comms, threat, sensor, terrain (0-10). */
 export interface HaMap {
   on: boolean;
   /** Opacity, percent. */
   op: number;
-  w: [number, number, number];
+  w: number[];
   /** Selected TRP ids. */
   trps: string[];
   cp: CoveragePoint[];
