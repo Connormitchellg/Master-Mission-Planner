@@ -4,6 +4,7 @@ import { DEF, MK, INH } from '../data/defaults';
 import type { Scope, Slide } from '../data/types';
 import { $, esc, flash, dc, uid, show } from '../lib/dom';
 import { mgrsStr } from '../lib/mgrs';
+import { scaleText } from '../lib/geo';
 import { map, jumpTo, drawViewerGrid, showViewer } from '../map/viewer';
 import { openOAD, applyVis, refreshToggles, renderAll } from '../oad/page';
 import { buildEditors } from '../oad/editors';
@@ -188,7 +189,7 @@ export function initSlides(): void {
     if (!oads.length) { flash('Build an OAD first.'); return; }
     /* ask which OAD the new slide sits on */
     if (!b.dataset.base) {
-      $('saddpick').innerHTML = `<div class="ph">${SLIDE_TYPES[t]} on which OAD?</div>` + oads.map(o => `<button data-st="${t}" data-base="${o.id}">${esc(o.name)}<small>${esc(mgrsStr(o.frame!.c[0], o.frame!.c[1], 4))} · 1:${o.frame!.scale / 1000}k</small></button>`).join('');
+      $('saddpick').innerHTML = `<div class="ph">${SLIDE_TYPES[t]} on which OAD?</div>` + oads.map(o => `<button data-st="${t}" data-base="${o.id}">${esc(o.name)}<small>${esc(mgrsStr(o.frame!.c[0], o.frame!.c[1], 4))} · ${scaleText(o.frame!.scale)}</small></button>`).join('');
       $('saddmain').style.display = 'none'; $('saddpick').style.display = ''; $('saddmenu').classList.add('open');
       return;
     }

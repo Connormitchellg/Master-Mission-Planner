@@ -1,7 +1,7 @@
 /* Default content for a new master mission and the working-state keys. */
 
 export const DEF = {
-  center: [33.16, -114.97] as [number, number], zoom: 13, scale: 50000, snap: true, fw: 10, fh: 7.5, vbase: 'clarity', isrc: 'clarity', gkey: '', obase: 'topo',
+  center: [33.16, -114.97] as [number, number], zoom: 13, snap: true, vbase: 'clarity', isrc: 'clarity', gkey: '', obase: 'topo',
   frame: null, points: [], lines: [], els: {}, vis: {}, pw: 6, pt: 8,
   comm: [['A3*', 'DASC / TAC(A)', 'BLACKLIST / SCARFACE 74', 'F914', 'BOLT'], ['A4*', 'TAD PRI', 'SEMINOLE 21', 'F919', 'CARBON'],
     ['26*', 'TAD ALT', 'SEMINOLE 21', '253.25', 'BRASS'], ['A1*', 'INTFLT', 'VIPER 91', 'A01.225', 'NICKEL']],
@@ -15,6 +15,6 @@ export const MK = ['comm', 'stack', 'tpl', 'data', 'points', 'lines', 'els', 'vi
 /** Info blocks a mission inherits from its master mission until made mission-specific. */
 export const INH = ['comm', 'stack', 'tpl', 'data'];
 /** Map-view keys stored once for the whole document. */
-export const VK = ['center', 'zoom', 'scale', 'snap', 'fw', 'fh', 'fcen', 'vbase', 'isrc', 'gkey', 'sua', 'map'];
+export const VK = ['center', 'zoom', 'snap', 'fgw', 'fgh', 'fcen', 'vbase', 'isrc', 'gkey', 'sua', 'map'];
 
 export const DEFAULT_MASTER_NAME = 'Generic Road to War';

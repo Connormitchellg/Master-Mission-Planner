@@ -11,12 +11,12 @@ import { VR } from '../slides/coverage';
 
 export interface Rect { x: number; y: number; w: number; h: number }
 
-/** Info-block scale: sized against a standard 10 x 7.5 in page, times the user's size setting. */
+/** Info-block scale: the user's size setting. Every OAD sits on the standard slide. */
 export let BK = 1;
 const BW = (el: HTMLElement) => el.offsetWidth * BK, BH = (el: HTMLElement) => el.offsetHeight * BK;
 
 export function applyBK(): void {
-  BK = Math.min(PW / 1000, PH / 750) * (S.bscale || 1);
+  BK = S.bscale || 1;
   for (const k of elIds) $('el-' + k).style.transform = `scale(${BK})`;
   if ($('bsval')) $('bsval').textContent = Math.round((S.bscale || 1) * 100) + '%';
 }
@@ -83,7 +83,7 @@ export function relabel(): void {
   const box = $('labels');
   if (!S.vis.gridlabels || !OL.length) { box.innerHTML = ''; return; }
   const obs: Rect[] = elIds.filter(k => ON(k) && k !== 'compass').map(k => R($('el-' + k))).concat(ER).concat(VR);
-  const PK = Math.min(PW / 1000, PH / 750), LW = 26 * PK, LH = 24 * PK, gap = 2, placed: Rect[] = [], out: string[] = [];
+  const LW = 26, LH = 24, gap = 2, placed: Rect[] = [], out: string[] = [];
   for (const l of OL) {
     const lab = String(Math.floor(l.v / 1000) % 100).padStart(2, '0');
     for (const sd of (l.kind === 'e' ? ['t', 'b'] : ['l', 'r'])) {
@@ -109,7 +109,7 @@ export function relabel(): void {
       if (r.x < 0 || r.y < 0 || r.x + r.w > PW || r.y + r.h > PH) continue;
       if (placed.some(p => hit(r!, p, 2))) continue;
       placed.push(r);
-      out.push(`<div class="gl ${l.kind}" style="left:${r.x.toFixed(1)}px;top:${r.y.toFixed(1)}px;width:${LW.toFixed(1)}px;height:${LH.toFixed(1)}px;font-size:${(17 * PK).toFixed(1)}px;border-width:${(1.5 * PK).toFixed(2)}px">${lab}</div>`);
+      out.push(`<div class="gl ${l.kind}" style="left:${r.x.toFixed(1)}px;top:${r.y.toFixed(1)}px;width:${LW.toFixed(1)}px;height:${LH.toFixed(1)}px;font-size:17px;border-width:1.5px">${lab}</div>`);
     }
   }
   box.innerHTML = out.join('');

@@ -20,13 +20,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--acc);outline-off
 #vgrid{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:450}
 #frame{position:absolute;border:2px solid #ffd400;pointer-events:none;z-index:460;transform:translate(-50%,-50%)}
 #frame .h{position:absolute;pointer-events:auto;background:#ffd400;border:1px solid #111;border-radius:3px}
-#frame .h.l,#frame .h.r{top:50%;width:10px;height:34px;margin-top:-17px;cursor:ew-resize}
-#frame .h.t,#frame .h.b{left:50%;height:10px;width:34px;margin-left:-17px;cursor:ns-resize}
-#frame .h.l{left:-6px}#frame .h.r{right:-6px}#frame .h.t{top:-6px}#frame .h.b{bottom:-6px}
 #frame .h.m{left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;cursor:move;background:rgba(255,212,0,.35);border:2px solid #ffd400}
-#frame .h.l,#frame .h.r,#frame .h.t,#frame .h.b{background:rgba(255,212,0,.45);border:0;border-radius:2px}
-#frame .h.l,#frame .h.r{width:6px;height:26px;margin-top:-13px}#frame .h.t,#frame .h.b{height:6px;width:26px;margin-left:-13px}
-#frame .h.l{left:-4px}#frame .h.r{right:-4px}#frame .h.t{top:-4px}#frame .h.b{bottom:-4px}
 #frame .h.k{width:18px;height:18px;background:#ffd400;border:2px solid #111;border-radius:3px;box-shadow:0 0 0 2px rgba(255,212,0,.5)}
 #frame .h.tl{left:-10px;top:-10px;cursor:nwse-resize}#frame .h.br{right:-10px;bottom:-10px;cursor:nwse-resize}
 #frame .h.tr{right:-10px;top:-10px;cursor:nesw-resize}#frame .h.bl{left:-10px;bottom:-10px;cursor:nesw-resize}
@@ -71,6 +65,10 @@ textarea{width:100%;min-height:110px;resize:vertical;font-family:ui-monospace,Co
 #stage{position:absolute;left:340px;right:0;top:0;bottom:0;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:#0b0e11;transition:left .15s}
 #oad.collapsed #stage{left:0}
 #pagewrap{position:relative}
+#obusy{position:absolute;left:50%;top:50%;z-index:50;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:rgba(20,22,26,.82);box-shadow:0 2px 12px rgba(0,0,0,.4);display:none;pointer-events:none}
+#obusy.on{display:block}
+#obusy i{position:absolute;inset:12px;border:4px solid rgba(255,255,255,.25);border-top-color:#ffd400;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
 #page{position:absolute;left:0;top:0;transform-origin:0 0;background:#fff;overflow:hidden;color:#000;font-family:Arial,Helvetica,sans-serif;box-shadow:0 4px 30px rgba(0,0,0,.6)}
 #page.adding{cursor:crosshair}
 #orot{position:absolute;left:0;top:0;transform-origin:50% 50%}

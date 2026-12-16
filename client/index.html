@@ -35,8 +35,6 @@
     <input id="q" placeholder="MGRS or lat, lon" title="Search">
     <button id="go">Go</button>
     <label>Base <select id="vbase"><option value="img">Imagery: Esri</option><option value="clarity">Imagery: Esri Clarity</option><option value="google">Imagery: Google</option><option value="topo">Topo</option></select></label><span id="gkeybox" style="display:none;gap:4px;align-items:center"><input id="gkey" placeholder="Google Maps API key" style="width:200px"><button id="gkeyset">Use key</button></span>
-    <label>Scale <select id="scale"><option value="25000">1:25k</option><option value="50000" selected>1:50k</option><option value="100000">1:100k</option></select></label>
-    <label title="Page size (in)">Page <input class="sz" id="fw" type="number" min="3" max="24" step="0.5"> x <input class="sz" id="fh" type="number" min="3" max="24" step="0.5"> in</label><button id="f2v" title="Center frame">Frame here</button><button id="fsreset" title="10 x 7.5 in">10x7.5</button>
     <label><input type="checkbox" id="snap" checked> Snap 1 km</label>
     <label><input type="checkbox" id="showframe" checked> Frame</label><label title="Restricted areas"><input type="checkbox" id="sua"> Restricted areas</label>
     <button class="pri" id="build">Build OAD from frame</button><span id="vscope"></span><button id="vmopen" title="Slides">Open slides</button><button id="vhome" title="Home">Home</button>
@@ -148,7 +146,7 @@
   <div id="stage">
     <button id="opener" title="Show panel">&raquo; Panel</button>
     <div id="slidebar"><span class="lbl">Slides</span><div id="stabs"></div><div class="addw"><button id="sadd">+ Add slide</button><div id="saddmenu"><div id="saddmain"><button data-st="oadnew">New OAD</button><button data-st="elev">Elevation analysis</button><button data-st="los">LOS comms</button><button data-st="wez">Threat WEZ</button></div><div id="saddpick" style="display:none"></div></div></div></div>
-    <div id="pagewrap"><div id="page">
+    <div id="pagewrap"><div id="obusy" aria-label="Loading"><i></i></div><div id="page">
       <div id="orot"><div id="omap"></div><svg id="ocont" viewBox="0 0 1000 750"></svg></div>
       <svg id="ogrid" viewBox="0 0 1000 750"></svg>
       <svg id="osua" viewBox="0 0 1000 750"></svg>

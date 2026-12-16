@@ -33,3 +33,10 @@ export function show(v: string): void {
   document.querySelectorAll('.view').forEach(x => x.classList.remove('act'));
   $(v).classList.add('act');
 }
+
+const busyKeys = new Set<string>();
+/** Shows the OAD loading spinner while any keyed job is running. */
+export function busy(key: string, on: boolean): void {
+  if (on) busyKeys.add(key); else busyKeys.delete(key);
+  document.getElementById('obusy')?.classList.toggle('on', busyKeys.size > 0);
+}

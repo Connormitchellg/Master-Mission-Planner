@@ -32,3 +32,24 @@ export const mercY = (lat: number, n: number): number => {
 
 /** Three-digit heading, 000-359. */
 export const pad3 = (n: number): string => String(Math.round(((n % 360) + 360) % 360) % 360).padStart(3, '0');
+
+/** Standard slide page, inches. */
+export const SLIDE_W = 10, SLIDE_H = 7.5;
+/** Frame ground size limits, meters per side. */
+export const FRAME_MIN_M = 500, FRAME_MAX_M = 60000;
+
+/** Page size (in) and chart scale for a ground frame gw x gh meters: the largest page of the same shape that fits the slide. */
+export function fitSlide(gw: number, gh: number): { w: number; h: number; scale: number } {
+  const a = gw / gh, wide = a >= SLIDE_W / SLIDE_H;
+  const w = wide ? SLIDE_W : Math.round(SLIDE_H * a * 100) / 100, h = wide ? Math.round(SLIDE_W / a * 100) / 100 : SLIDE_H;
+  return { w, h, scale: gw / (w * 0.0254) };
+}
+/** Smallest slide-shaped (4:3) ground area that covers gw x gh meters. */
+export function coverSlide(gw: number, gh: number): [number, number] {
+  const w = Math.max(gw, gh * SLIDE_W / SLIDE_H);
+  return [w, w * SLIDE_H / SLIDE_W];
+}
+/** Ground size (m) of a frame. */
+export const frameGround = (f: { scale: number; w: number; h: number }): [number, number] => [f.w * 0.0254 * f.scale, f.h * 0.0254 * f.scale];
+/** Chart scale label, e.g. 1:50k. */
+export const scaleText = (scale: number): string => `1:${+(scale / 1000).toFixed(scale < 20000 ? 1 : 0)}k`;

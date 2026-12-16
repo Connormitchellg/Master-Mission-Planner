@@ -3,7 +3,7 @@ import L from 'leaflet';
 import { S, save } from '../state';
 import { $, flash, pathD } from '../lib/dom';
 import { ll2utm, utm2ll, mgrsStr, parseLoc, type LatLon } from '../lib/mgrs';
-import { mppAt, pageMpp, PXIN, distNM } from '../lib/geo';
+import { mppAt, distNM, fitSlide, frameGround, coverSlide, scaleText, FRAME_MIN_M, FRAME_MAX_M } from '../lib/geo';
 import { mkTiles, resetGoogleSession } from './tiles';
 import { gridLines, along, mapProj, gridNorthAng } from './grid';
 import { initViewerAirspace } from '../oad/airspace';
@@ -66,19 +66,21 @@ export function drawFrame(): void {
   const showIt = $('showframe').checked;
   fr.style.display = showIt ? 'block' : 'none';
   if (!showIt) return;
-  const c = frameCenter(), scale = +$('scale').value, mppV = mppAt(c[0], map.getZoom()), mppP = pageMpp(scale);
+  const c = frameCenter(), mppV = mppAt(c[0], map.getZoom()), [gw, gh] = ground();
   const p = map.latLngToContainerPoint(c);
-  const wpx = S.fw * PXIN, hpx = S.fh * PXIN;
-  fr.style.width = wpx * mppP / mppV + 'px'; fr.style.height = hpx * mppP / mppV + 'px';
+  fr.style.width = gw / mppV + 'px'; fr.style.height = gh / mppV + 'px';
   fr.style.left = p.x + 'px'; fr.style.top = p.y + 'px';
   /* OADs are built grid-north-up: the frame shows that footprint */
   fr.style.transform = `translate(-50%,-50%) rotate(${gridNorthAng(c).toFixed(3)}deg)`;
-  fr.querySelector('span')!.textContent = `OAD frame  1:${scale / 1000}k  ${+(+S.fw).toFixed(2)} x ${+(+S.fh).toFixed(2)} in = ${(wpx * mppP / 1000).toFixed(1)} x ${(hpx * mppP / 1000).toFixed(1)} km  center ${mgrsStr(c[0], c[1], 8)}`;
-  if (document.activeElement !== $('fw')) $('fw').value = S.fw;
-  if (document.activeElement !== $('fh')) $('fh').value = S.fh;
+  fr.querySelector('span')!.textContent = `OAD frame  ${(gw / 1000).toFixed(1)} x ${(gh / 1000).toFixed(1)} km  ${scaleText(fitSlide(gw, gh).scale)}  center ${mgrsStr(c[0], c[1], 8)}`;
 }
 
-const clampIn = (v: number) => Math.max(3, Math.min(24, Math.round(v * 4) / 4));
+/** Frame ground size, meters, always slide-shaped. Older documents stored page inches at a chart scale. */
+function ground(): [number, number] {
+  if (!(S.fgw > 0 && S.fgh > 0)) [S.fgw, S.fgh] = frameGround({ scale: S.scale || 50000, w: S.fw || 10, h: S.fh || 7.5 });
+  if (Math.abs(S.fgw * 3 - S.fgh * 4) > 4) [S.fgw, S.fgh] = coverSlide(S.fgw, S.fgh).map(Math.round);
+  return [S.fgw, S.fgh];
+}
 
 /* The frame rides on the screen, not the ground: pan or zoom and it keeps its place in the view,
    so Build OAD always takes what is inside the frame on screen. */
@@ -104,44 +106,36 @@ export function initViewer(): void {
   $('map').appendChild(vsvg);
   fr = document.createElement('div');
   fr.id = 'frame';
-  fr.innerHTML = '<span></span><i class="h l" data-h="l"></i><i class="h r" data-h="r"></i><i class="h t" data-h="t"></i><i class="h b" data-h="b"></i><i class="h k tl" data-h="tl"></i><i class="h k tr" data-h="tr"></i><i class="h k bl" data-h="bl"></i><i class="h k br" data-h="br"></i><i class="h m" data-h="m" title="Move frame"></i>';
+  fr.innerHTML = '<span></span><i class="h k tl" data-h="tl"></i><i class="h k tr" data-h="tr"></i><i class="h k bl" data-h="bl"></i><i class="h k br" data-h="br"></i><i class="h m" data-h="m" title="Move frame"></i>';
   $('map').appendChild(fr);
 
   $('gkey').value = S.gkey;
   $('gkeyset').onclick = () => { S.gkey = $('gkey').value.trim(); resetGoogleSession(); save(); setVBase('google'); };
-  $('scale').value = String(S.scale);
   $('snap').checked = S.snap;
   $('vbase').value = S.vbase;
 
-  /* resize the frame: side handles move only that side, corner handles keep the page shape */
+  /* resize the frame from a corner: the opposite corner stays put and the frame keeps the slide shape */
   fr.addEventListener('pointerdown', e => {
     const t = e.target as HTMLElement, h = t.dataset.h;
     if (!h) return;
     e.preventDefault(); e.stopPropagation();
     t.setPointerCapture(e.pointerId);
     const p0 = map.latLngToContainerPoint(frameCenter());
-    fdrag = { h, sx: e.clientX, sy: e.clientY, w: S.fw, hh: S.fh, p0 };
+    const [w, hh] = ground();
+    fdrag = { h, sx: e.clientX, sy: e.clientY, w, hh, p0 };
     map.dragging.disable();
   });
   fr.addEventListener('pointermove', e => {
     if (!fdrag) return;
-    const c = frameCenter(), inPerPx = mppAt(c[0], map.getZoom()) / (+$('scale').value * 0.0254);
+    const c = frameCenter(), mPerPx = mppAt(c[0], map.getZoom());
     const mx = e.clientX - fdrag.sx, my = e.clientY - fdrag.sy, h = fdrag.h;
     if (h === 'm') { const ll = map.containerPointToLatLng([fdrag.p0.x + mx, fdrag.p0.y + my]); S.fcen = [ll.lat, ll.lng]; drawFrame(); return; }
-    const dx = mx * inPerPx, dy = my * inPerPx;
-    let sx = 0, sy = 0;
-    if (h.length === 2) {
-      sx = h[1] === 'r' ? 1 : -1; sy = h[0] === 'b' ? 1 : -1;
-      let f = Math.max((fdrag.w + sx * dx) / fdrag.w, (fdrag.hh + sy * dy) / fdrag.hh);
-      f = Math.max(3 / Math.min(fdrag.w, fdrag.hh), Math.min(24 / Math.max(fdrag.w, fdrag.hh), f));
-      S.fw = Math.round(fdrag.w * f * 100) / 100; S.fh = Math.round(fdrag.hh * f * 100) / 100;
-    } else {
-      if (h === 'r') { S.fw = clampIn(fdrag.w + dx); sx = 1; }
-      if (h === 'l') { S.fw = clampIn(fdrag.w - dx); sx = -1; }
-      if (h === 'b') { S.fh = clampIn(fdrag.hh + dy); sy = 1; }
-      if (h === 't') { S.fh = clampIn(fdrag.hh - dy); sy = -1; }
-    }
-    const ox = sx * (S.fw - fdrag.w) / inPerPx / 2, oy = sy * (S.fh - fdrag.hh) / inPerPx / 2;
+    const dx = mx * mPerPx, dy = my * mPerPx;
+    const sx = h[1] === 'r' ? 1 : -1, sy = h[0] === 'b' ? 1 : -1;
+    let f = Math.max((fdrag.w + sx * dx) / fdrag.w, (fdrag.hh + sy * dy) / fdrag.hh);
+    f = Math.max(FRAME_MIN_M / Math.min(fdrag.w, fdrag.hh), Math.min(FRAME_MAX_M / Math.max(fdrag.w, fdrag.hh), f));
+    S.fgw = Math.round(fdrag.w * f); S.fgh = Math.round(fdrag.w * f * 0.75);
+    const ox = sx * (S.fgw - fdrag.w) / mPerPx / 2, oy = sy * (S.fgh - fdrag.hh) / mPerPx / 2;
     const ll = map.containerPointToLatLng([fdrag.p0.x + ox, fdrag.p0.y + oy]);
     S.fcen = [ll.lat, ll.lng];
     drawFrame();
@@ -153,10 +147,6 @@ export function initViewer(): void {
   };
   fr.addEventListener('pointerup', fend);
   fr.addEventListener('pointercancel', fend);
-  $('fw').onchange = () => { S.fw = clampIn(+$('fw').value || 10); save(); drawFrame(); };
-  $('fh').onchange = () => { S.fh = clampIn(+$('fh').value || 7.5); save(); drawFrame(); };
-  $('f2v').onclick = frameToView;
-  $('fsreset').onclick = () => { S.fw = 10; S.fh = 7.5; save(); drawFrame(); };
   setVBase(S.vbase);
   $('vbase').onchange = e => setVBase((e.target as HTMLSelectElement).value);
   map.on('move zoom resize', drawViewerGrid);
@@ -165,7 +155,6 @@ export function initViewer(): void {
   map.on('moveend', () => { if (fScr && !fdrag) { const ll = map.containerPointToLatLng(fScr); S.fcen = snapKm([ll.lat, ll.lng]); fScr = null; drawFrame(); save(); } });
   map.on('moveend', () => { const c = map.getCenter(); S.center = [c.lat, c.lng]; S.zoom = map.getZoom(); if (frameOff()) frameToView(); save(); });
   map.on('mousemove', (e: L.LeafletMouseEvent) => { const { lat, lng } = e.latlng; $('readout').textContent = `${mgrsStr(lat, lng, 10)}   ${lat.toFixed(5)}, ${lng.toFixed(5)}`; });
-  $('scale').onchange = () => { S.scale = +$('scale').value; save(); drawFrame(); };
   $('snap').onchange = () => { S.snap = $('snap').checked; S.fcen = snapKm(frameCenter()); save(); drawFrame(); };
   $('showframe').onchange = drawFrame;
   const search = () => {
@@ -179,10 +168,11 @@ export function initViewer(): void {
   /* every build makes a new OAD slide */
   $('build').onclick = () => {
     if (frameOff()) frameToView();
-    const fc0 = frameCenter(), same = S.slides.find((s: any) => s.type === 'oad' && s.frame && distNM(s.frame.c, fc0) * 1852 < 300 && s.frame.scale === +$('scale').value);
+    const fc0 = frameCenter(), [gw, gh] = ground(), fit = fitSlide(gw, gh);
+    const same = S.slides.find((s: any) => s.type === 'oad' && s.frame && distNM(s.frame.c, fc0) * 1852 < 300 && Math.abs(frameGround(s.frame)[0] - gw) < 100 && Math.abs(frameGround(s.frame)[1] - gh) < 100);
     if (same) setTimeout(() => flash(`Same area as ${same.name}.`), 300);
     const n = S.slides.filter((s: any) => s.type === 'oad').length + 1;
-    const sl = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), type: 'oad', name: 'OAD ' + n, frame: { c: frameCenter(), scale: +$('scale').value, w: S.fw, h: S.fh } };
+    const sl = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), type: 'oad', name: 'OAD ' + n, frame: { c: fc0, scale: fit.scale, w: fit.w, h: fit.h } };
     S.slides.push(sl); S.slide = sl.id; S.frame = sl.frame; S.obase = 'contour';
     save(); show('oad'); openOAD();
   };
