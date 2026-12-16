@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildDoc, fixSlides, isPristine, mergeDocs, parseImport, EXPORT_FORMAT, LEGACY_EXPORT_FORMAT } from '../client/src/data/migrate';
+import { buildDoc, fixSlides, isPristine, mergeDocs, parseImport, EXPORT_FORMAT, LEGACY_EXPORT_FORMAT, copyMission } from '../client/src/data/migrate';
 
 const v4 = () => ({
   masters: [{ id: 'm1', name: 'Generic Road to War', points: [], lines: [], slides: [], missions: [{ id: 'x1', name: 'One', points: [], lines: [], slides: [{ id: 's1', type: 'oad', name: 'OAD 1', frame: { c: [33, -117], scale: 50000, w: 10, h: 7.5 } }], slide: 's1' }] }],
@@ -74,5 +74,17 @@ describe('sample info blocks', () => {
     expect(m.tpl).toBe('TPL'); expect(m.data).toEqual({ oca: '500', ver: '' });
     expect(x.comm).toEqual(edited.comm); expect(x.tpl).toBe(edited.tpl); expect(x.data.ver).toBe('v2');
     expect(d.mig6).toBe(1);
+  });
+});
+
+describe('copy mission to another master', () => {
+  it('keeps its overlays and the blocks it took from its old master', () => {
+    const from: any = { id: 'm1', comm: [['A1', 'X', 'Y', '1', 'RED']], stack: [['1K', 'RW']], tpl: 'TPL\n1) IDF', data: { ver: 'v3' } };
+    const x: any = { id: 'x', name: 'Op', comm: null, stack: [['2K', 'FW']], tpl: null, data: null, points: [{ id: 'p' }], lines: [], slides: [{ id: 's' }] };
+    const c: any = copyMission(x, from, 'y');
+    expect(c.id).toBe('y'); expect(c.name).toBe('Op');
+    expect(c.comm).toEqual(from.comm); expect(c.stack).toEqual([['2K', 'FW']]); expect(c.tpl).toBe(from.tpl); expect(c.data).toEqual({ ver: 'v3' });
+    expect(c.points).toEqual([{ id: 'p' }]); expect(c.slides).toEqual([{ id: 's' }]);
+    c.comm[0][0] = 'Z'; expect(from.comm[0][0]).toBe('A1'); expect(x.comm).toBeNull();
   });
 });

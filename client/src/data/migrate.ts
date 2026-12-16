@@ -1,6 +1,6 @@
 /* Builds and upgrades the planner document, including data saved by the single-file OAD Builder
    (browser storage keys oadbuilder.v2 / v3 / v4). */
-import { DEF, MK, DEFAULT_MASTER_NAME } from './defaults';
+import { DEF, MK, INH, DEFAULT_MASTER_NAME } from './defaults';
 import type { Master, PlannerDoc, Scope } from './types';
 
 const dc = <T>(o: T): T => (o == null ? o : JSON.parse(JSON.stringify(o)));
@@ -72,6 +72,15 @@ export function buildDoc(src: LegacyStorage, now: number = Date.now()): PlannerD
   }
   if (!DB.masters.some(m => m.id === DB!.cm)) DB.cm = DB.masters[0].id;
   return DB;
+}
+
+/** Copy of a mission for another master mission: its own overlays and slides, and the info blocks
+    it took from its old master kept as they were. The target master's data is not merged in. */
+export function copyMission(x: Scope, from: Scope, id: string): Scope {
+  const c = dc(x);
+  c.id = id;
+  for (const k of INH) if (c[k] == null) c[k] = dc(from[k] ?? DEF[k]);
+  return c;
 }
 
 /** Every OAD is its own slide with its own frame; analysis slides sit on one OAD (base). */
