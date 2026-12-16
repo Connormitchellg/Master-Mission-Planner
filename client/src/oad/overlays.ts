@@ -1,0 +1,166 @@
+/* Drawing overlays on the OAD: TRPs, waypoints, IPs, HAs, BPs, OPs and lines. */
+import { S, V, PTS, LNS } from '../state';
+import { $, esc, tw } from '../lib/dom';
+import { D2R, R2D } from '../lib/mgrs';
+import { brg, distNM, pad3 } from '../lib/geo';
+import type { OverlayLine, OverlayPoint } from '../data/types';
+import { P, PW, PH, fc, mpx, magOf } from './page';
+import { draft } from './overlayEditor';
+import { drawElev } from '../slides/elevation';
+
+export const KN: Record<string, string> = { T: 'TRP', W: 'WPT', IP: 'IP', HA: 'HA', BP: 'BP', OP: 'OP', FP: 'firing point', LP: 'comm point', TH: 'threat' };
+/** These share the W numbers and live in the WPT table. */
+export const WK = ['W', 'IP', 'HA', 'BP', 'OP'];
+
+const F_LBL = '700 10px Arial', F_ALT = '700 10px Arial', F_BAN = '700 14px Arial', F_FAH = '700 11px Arial', F_IP = '700 9.5px Arial';
+
+export const numOf = (p: { num: string }): number => +String(p.num).replace(/\D/g, '') || 0;
+export function nextNum(kind: string): string {
+  const ser = kind === 'T' ? ['T'] : WK, pre = kind === 'T' ? 'T' : 'W';
+  const l = PTS().filter(p => ser.includes(p.kind));
+  return pre + (l.length ? Math.max(...l.map(numOf)) + 1 : (kind === 'T' ? 60 : 30));
+}
+export const trps = (): OverlayPoint[] => PTS().filter(q => q.kind === 'T').sort((a, b) => numOf(a) - numOf(b));
+function refTgt(p: OverlayPoint): OverlayPoint | null { const ts = trps(); return ts.find(q => q.id === p.ref) || ts[0] || null; }
+/** IP arrow heading, true. Toward the reference TRP unless set. */
+export function ipHdg(p: OverlayPoint): number {
+  if (typeof p.hdg === 'number') return p.hdg;
+  const t = refTgt(p);
+  return t ? brg([p.lat, p.lon], [t.lat, t.lon]) : 0;
+}
+export function ipDist(p: OverlayPoint): string {
+  if (p.dist) return p.dist;
+  const t = refTgt(p);
+  return t ? distNM([p.lat, p.lon], [t.lat, t.lon]).toFixed(1) : '';
+}
+
+export function lblBox(cx: number, top: number, lines: string[], font: string, act: string, id: string): string {
+  const lh = parseFloat(font.split(' ')[1]) + 2.5, w = Math.max(...lines.map(t => tw(t, font))) + 10, h = lines.length * lh + 4;
+  return `<g class="hit" data-act="${act}" data-id="${id}"><rect x="${cx - w / 2}" y="${top}" width="${w}" height="${h}" fill="#fff" stroke="#000" stroke-width="1.2"/>${lines.map((t, i) => `<text x="${cx}" y="${top + 2 + lh * (i + 1) - 3}" text-anchor="middle" font-family="Arial" font-weight="700" font-size="${parseFloat(font.split(' ')[1])}">${esc(t)}</text>`).join('')}</g>`;
+}
+const blk = (x: number, y: number, t: string, anchorR?: boolean) => {
+  const w = tw(t, F_ALT) + 8, x0 = anchorR ? x - w : x;
+  return `<rect x="${x0}" y="${y}" width="${w}" height="14" fill="#000"/><text x="${x0 + w / 2}" y="${y + 10.5}" text-anchor="middle" fill="#fff" font-family="Arial" font-weight="700" font-size="10">${esc(t)}</text>`;
+};
+/** Map symbols keep the same size relative to the page as on a standard 10 x 7.5 in page. */
+export const SK = (): number => Math.min(PW / 1000, PH / 750) * (S.sscale || 1);
+/** Reference charts are printed at 60%, so IPs and waypoints are drawn 1.3x to match them against the 1 km grid. */
+export const KF = (p: OverlayPoint | null | undefined): number => (p && (p.kind === 'IP' || p.kind === 'W')) ? 1.3 : 1;
+const TS = (x: number, y: number, k: number, inner: string, extra = '') => `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${k.toFixed(4)})" ${extra}>${inner}</g>`;
+
+function drawPt(p: OverlayPoint): string {
+  const K = SK() * KF(p);
+  let [x, y] = P(p.lat, p.lon);
+  const lx = p.lx || 0, ly = p.ly || 0, id = p.id, s = V.sel === id;
+  if (p.kind === 'T') {
+    const g = `<path class="hit" data-act="move" data-id="${id}" d="M0 -11Q1.6 -1.6 11 0Q1.6 1.6 0 11Q-1.6 1.6 -11 0Q-1.6 -1.6 0 -11Z" fill="#ff0000" stroke="#7a0000" stroke-width=".7"/>`;
+    return TS(x, y, K, g + (s ? `<circle r="15" fill="none" stroke="#3fa7ff" stroke-width="1.5" stroke-dasharray="3 2"/>` : '') + lblBox(lx, -31 + ly, [p.name], F_LBL, 'lbl', id));
+  }
+  if (p.kind === 'W') {
+    return TS(x, y, K, `<circle class="hit" data-act="move" data-id="${id}" r="5" fill="#fff" stroke="#000" stroke-width="2.2"/>` + (s ? `<circle r="10" fill="none" stroke="#3fa7ff" stroke-width="1.5" stroke-dasharray="3 2"/>` : '') + lblBox(lx, 10 + ly, [p.name], F_LBL, 'lbl', id));
+  }
+  if (p.kind === 'OP') {
+    return TS(x, y, K, `<path class="hit" data-act="move" data-id="${id}" d="M0 -10L10 8L-10 8Z" fill="#fff" fill-opacity=".01" stroke="#000" stroke-width="3.4" stroke-linejoin="miter"/>` + (s ? `<circle cy="2" r="15" fill="none" stroke="#3fa7ff" stroke-width="1.5" stroke-dasharray="3 2"/>` : '') + lblBox(lx, 12 + ly, [p.name], F_LBL, 'lbl', id));
+  }
+  if (p.kind === 'IP') {
+    /* an IP off the page sits on the page edge, like standard edge callouts */
+    const m = 16 * K;
+    x = Math.max(m, Math.min(PW - m, x)); y = Math.max(m, Math.min(PH - m, y));
+    const t = ipHdg(p), a = t * D2R, ux = Math.sin(a), uy = -Math.cos(a), r = 8, L = 22;
+    const x1 = ux * (r + 3), y1 = uy * (r + 3), x2 = ux * (r + L), y2 = uy * (r + L), hx = x2 - ux * 10, hy = y2 - uy * 10, px_ = -uy * 4.5, py_ = ux * 4.5;
+    const dd = ipDist(p), l2 = pad3(magOf(t)) + '/' + (dd ? ' ' + dd + (/[a-z]/i.test(dd) ? '' : 'NM') : '');
+    return TS(x, y, K, `<circle class="hit" data-act="move" data-id="${id}" r="${r}" fill="#fff" fill-opacity=".01" stroke="#000" stroke-width="3.6" stroke-dasharray="4.6 3.8"/>`
+      + `<line x1="${x1}" y1="${y1}" x2="${hx}" y2="${hy}" stroke="#000" stroke-width="2.6"/><path d="M${x2} ${y2}L${hx + px_} ${hy + py_}L${hx - px_} ${hy - py_}Z" fill="#000"/>`
+      + `<line class="rot" data-act="rot" data-id="${id}" x1="${ux * (r + 8)}" y1="${uy * (r + 8)}" x2="${x2 + ux * 4}" y2="${y2 + uy * 4}" stroke="#000" stroke-opacity="0" stroke-width="14"/>`
+      + (s ? `<circle cx="${x2}" cy="${y2}" r="5" fill="#3fa7ff" pointer-events="none"/><circle r="14" fill="none" stroke="#3fa7ff" stroke-width="1.5" stroke-dasharray="3 2"/>` : '')
+      + lblBox(lx, -r - 34 + ly, [p.name, l2], F_IP, 'lbl', id));
+  }
+  /* HA / BP: thick box (true ground size), black name banner on an edge, corner altitude boxes, W# at bottom right */
+  const w = p.wk! * 1000 / mpx(), h = p.hk! * 1000 / mpx(), x0 = x - w / 2, y0 = y - h / 2, x1 = x + w / 2, y1 = y + h / 2;
+  let o = `<rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="none" stroke="#000" stroke-width="${3.4 * K}"/><rect class="hits" data-act="move" data-id="${id}" x="${x0}" y="${y0}" width="${w}" height="${h}" fill="none" stroke="#000" stroke-opacity="0" stroke-width="${12 * K}"/>`;
+  const a = p.a || ['', '', '', ''], top = p.ban !== 'bottom', i = 5 * K, yt = y0 + i, yb = y1 - i - 14 * K;
+  const bk = (bx: number, by: number, t: string, r?: boolean) => TS(bx, by, K, blk(0, 0, t, r));
+  if (a[0]) o += bk(x0 + i, top ? yt + 4 * K : yt, a[0]);
+  if (a[1]) o += bk(x1 - i, top ? yt + 4 * K : yt, a[1], true);
+  if (a[2]) o += bk(x0 + i, yb, a[2]);
+  o += bk(x1 - i, a[3] ? yb - 14 * K : yb, p.num, true);
+  if (a[3]) o += bk(x1 - i, yb, a[3], true);
+  const fl = String(p.fah || '').split(/\s*[,;\n]\s*/).filter(Boolean), nm = p.name;
+  const fahL = fl.length ? ['FAH: ' + fl[0], ...fl.slice(1)] : [];
+  const bw = Math.max(tw(nm, F_BAN), ...fahL.map((t, j) => tw(t, F_FAH) + (j ? tw('FAH: ', F_FAH) : 0))) + 14, bh = 19 + fahL.length * 13;
+  const by = top ? -bh * 0.45 : -bh * 0.55, bx = -bw / 2;
+  let b = `<rect x="${bx}" y="${by}" width="${bw}" height="${bh}" fill="#000"/>`;
+  const nmY = top ? by + 16 : by + bh - 5;
+  b += `<text x="0" y="${nmY}" text-anchor="middle" fill="#fff" font-family="Arial" font-weight="700" font-size="14">${esc(nm)}</text>`;
+  const fx = -Math.max(...fahL.map((t, j) => tw(t, F_FAH) + (j ? tw('FAH: ', F_FAH) : 0)), 0) / 2;
+  fahL.forEach((t, j) => {
+    const fy = top ? by + 19 + 13 * (j + 1) - 2 : by + 13 * (j + 1) - 1;
+    b += `<text x="${fx + (j ? tw('FAH: ', F_FAH) : 0)}" y="${fy}" fill="#fff" font-family="Arial" font-weight="700" font-size="11">${esc(t)}</text>`;
+  });
+  o += TS(x, top ? y0 : y1, K, b, `class="hit" data-act="move" data-id="${id}"`);
+  if (s) for (const [c, hx, hy] of [['tl', x0, y0], ['tr', x1, y0], ['bl', x0, y1], ['br', x1, y1]] as const)
+    o += `<rect class="hnd" data-act="rs" data-c="${c}" data-id="${id}" x="${hx - 5}" y="${hy - 5}" width="10" height="10" fill="#fff" stroke="#3fa7ff" stroke-width="2"/>`;
+  return o;
+}
+
+const DASH: Record<string, string> = { solid: '', dashed: '18 9', dotted: '4.2 4.2' };
+const dashK = (st: string, K: number) => DASH[st] ? `stroke-dasharray="${DASH[st].split(' ').map(v => (+v * K).toFixed(2)).join(' ')}"` : '';
+
+/** Point and angle at distance d along a polyline (extends past both ends). */
+function alongPl(px: number[][], d: number): [number, number, number] {
+  let acc = 0;
+  for (let i = 1; i < px.length; i++) {
+    const [ax, ay] = px[i - 1], [bx, by] = px[i], L = Math.hypot(bx - ax, by - ay);
+    if (d <= acc + L || i === px.length - 1) { const t = L ? (d - acc) / L : 0; return [ax + (bx - ax) * t, ay + (by - ay) * t, Math.atan2(by - ay, bx - ax)]; }
+    acc += L;
+  }
+  return [px[0][0], px[0][1], 0];
+}
+
+function drawLine(l: OverlayLine): string {
+  const K = SK(), px = l.pts.map(q => P(q[0], q[1])), s = V.sel === l.id, id = l.id;
+  if (px.length < 2) return '';
+  const d = 'M' + px.map(q => q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join('L');
+  let o = `<path d="${d}" fill="none" stroke="#000" stroke-width="${(l.style === 'dotted' ? 4.2 : 4) * K}" stroke-linecap="butt" stroke-linejoin="round" ${dashK(l.style, K)}/>`;
+  o += `<path class="hits" data-act="lmove" data-id="${id}" d="${d}" fill="none" stroke="#000" stroke-opacity="0" stroke-width="${14 * K}"/>`;
+  const n = px.length;
+  let Ltot = 0;
+  for (let i = 1; i < n; i++) Ltot += Math.hypot(px[i][0] - px[i - 1][0], px[i][1] - px[i - 1][1]);
+  if (l.arrow) {
+    const [ax, ay] = px[n - 2], [bx, by] = px[n - 1], an = Math.atan2(by - ay, bx - ax) * R2D;
+    o += `<g transform="translate(${bx.toFixed(1)} ${by.toFixed(1)}) rotate(${an.toFixed(1)}) scale(${K.toFixed(4)})"><path d="M4 0L-12 7L-12 -7Z" fill="#000"/></g>`;
+  }
+  if (l.name) {
+    const w = (tw(l.name, F_LBL) + 10) * K, dd = l.lpos === 'mid' ? Ltot / 2 : l.lpos === 'end' ? Ltot + w / 2 + (l.arrow ? 8 : 3) * K : -w / 2 - 3 * K;
+    let [cx, cy, an] = alongPl(px, dd);
+    an *= R2D;
+    if (an > 90) an -= 180;
+    if (an < -90) an += 180;
+    const wl = w / K;
+    o += `<g class="hit" data-act="lmove" data-id="${id}" transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)}) rotate(${an.toFixed(1)}) scale(${K.toFixed(4)})"><rect x="${-wl / 2}" y="-7.5" width="${wl}" height="15" fill="#fff" stroke="#000" stroke-width="1.2"/><text x="0" y="3.6" text-anchor="middle" font-family="Arial" font-weight="700" font-size="10">${esc(l.name)}</text></g>`;
+  }
+  if (l.box && l.box.trim()) {
+    const [mx, my] = alongPl(px, Ltot / 2);
+    o += TS(mx, my, K, lblBox(l.bx || 0, -44 + (l.by || 0), l.box.split('\n').map(t => t.trim().toUpperCase()).filter(Boolean), F_LBL, 'lbox', id));
+  }
+  if (s) px.forEach((q, i) => { o += `<circle class="vx" data-act="vx" data-i="${i}" data-id="${id}" cx="${q[0]}" cy="${q[1]}" r="${Math.max(8, 8 * K)}" fill="#fff" fill-opacity="0"/>`; });
+  return o;
+}
+
+export function drawDraft(): void {
+  const g = document.getElementById('odraft');
+  if (!g) return;
+  if (!draft || !draft.pts.length) { g.innerHTML = ''; return; }
+  const px = draft.pts.map(q => P(q[0], q[1]));
+  if (draft.cur) px.push(draft.cur);
+  g.innerHTML = `<path d="M${px.map(q => q[0] + ' ' + q[1]).join('L')}" fill="none" stroke="#000" stroke-width="${4 * SK()}" ${dashK(draft.style, SK())} opacity=".75"/>`;
+}
+
+export function drawPoints(): void {
+  const g = $('opts');
+  if (!S.vis.points || !fc) { g.innerHTML = ''; return; }
+  const ord: Record<string, number> = { HA: 0, BP: 0, W: 1, OP: 1, IP: 2, T: 3 };
+  g.innerHTML = LNS().map(drawLine).join('') + [...PTS()].sort((a, b) => ord[a.kind] - ord[b.kind]).map(drawPt).join('') + '<g id="odraft"></g>';
+  drawDraft();
+  drawElev();
+}
