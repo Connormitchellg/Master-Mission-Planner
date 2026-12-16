@@ -101,6 +101,20 @@
         <div class="bands" id="bands-wez"></div>
         <div class="res" id="vsstat-wez"></div>
       </div></details>
+      <details class="sec" open data-slide="slap"><summary>SLAP</summary><div class="sb">
+        <div class="f"><label>On OAD</label><select id="slapbase"></select></div>
+        <div class="f"><label>Location</label><input id="sl-loc"></div>
+        <div class="f"><label>Date</label><input id="sl-date" type="date"></div>
+        <div class="f"><label>Time offset</label><input id="sl-off"></div>
+        <div class="f"><label>TOS</label><span class="pair"><input id="sl-tos0" placeholder="HHMM"><input id="sl-tos1" placeholder="HHMM"></span></div>
+        <div class="f"><label>Table window</label><span class="pair"><input id="sl-win0"><input id="sl-win1"></span></div>
+        <div class="f"><label>Chart start</label><input id="sl-start"></div>
+        <div class="f"><label>Top quadrants</label><select id="sl-body"><option value="auto">Auto</option><option value="sun">Solar</option><option value="moon">Lunar</option><option value="both">Solar and lunar angles</option></select></div>
+        <div class="f"><label>Highlights</label><button id="sl-hlreset">Reset</button></div>
+        <label class="lb2">Summary</label><pre id="sl-auto" class="auto"></pre>
+        <label class="lb2">Notes</label><textarea id="sl-notes" style="min-height:60px"></textarea>
+        <label class="lb2">Conclusions</label><textarea id="sl-concl" style="min-height:80px"></textarea>
+      </div></details>
       <details class="sec" data-slide="oad" open><summary>Overlays <span class="ct" id="ct-pts"></span></summary><div class="sb">
         <div id="ed-pts"></div>
         <div class="f"><label>WPT grid digits</label><select id="pw"><option>4</option><option selected>6</option><option>8</option><option>10</option></select></div>
@@ -145,7 +159,7 @@
   </div>
   <div id="stage">
     <button id="opener" title="Show panel">&raquo; Panel</button>
-    <div id="slidebar"><span class="lbl">Slides</span><div id="stabs"></div><div class="addw"><button id="sadd">+ Add slide</button><div id="saddmenu"><div id="saddmain"><button data-st="oadnew">New OAD</button><button data-st="elev">Elevation analysis</button><button data-st="los">LOS comms</button><button data-st="wez">Threat WEZ</button></div><div id="saddpick" style="display:none"></div></div></div></div>
+    <div id="slidebar"><span class="lbl">Slides</span><div id="stabs"></div><div class="addw"><button id="sadd">+ Add slide</button><div id="saddmenu"><div id="saddmain"><button data-st="oadnew">New OAD</button><button data-st="elev">Elevation analysis</button><button data-st="los">LOS comms</button><button data-st="wez">Threat WEZ</button><button data-st="slap">SLAP</button></div><div id="saddpick" style="display:none"></div></div></div></div>
     <div id="pagewrap"><div id="obusy" aria-label="Loading"><i></i></div><div id="page">
       <div id="orot"><div id="omap"></div><svg id="ocont" viewBox="0 0 1000 750"></svg></div>
       <svg id="ogrid" viewBox="0 0 1000 750"></svg>
@@ -156,6 +170,7 @@
       <div id="labels"></div>
       <svg id="oelev" viewBox="0 0 1000 750"></svg>
       <svg id="ovsx" viewBox="0 0 1000 750"></svg>
+      <svg id="oslap" viewBox="0 0 1000 750" style="display:none"></svg>
       <div class="el" id="el-comm"><table class="jt"></table></div>
       <div class="el" id="el-stack"><table class="jt"></table></div>
       <div class="el box" id="el-tpl"></div>

@@ -12,8 +12,9 @@ import { buildEditors } from '../oad/editors';
 import { drawElev, fpEditor } from './elevation';
 import { hmEditor, drawHM } from '../oad/hamap';
 import { vsEditor, VS_BANDS } from './coverage';
+import { drawSlap, slapEditor, SLAP_DEF } from './slap';
 
-const SLIDE_TYPES: Record<string, string> = { elev: 'Elevation analysis', los: 'LOS comms', wez: 'Threat WEZ' };
+const SLIDE_TYPES: Record<string, string> = { elev: 'Elevation analysis', los: 'LOS comms', wez: 'Threat WEZ', slap: 'SLAP' };
 
 function newScope(base: Scope | null): Scope {
   const M: any = { id: uid() };
@@ -86,12 +87,14 @@ export function applySlide(): void {
   if (t === 'elev') fpEditor();
   if (t === 'los' || t === 'wez') vsEditor();
   if (t === 'oad') hmEditor();
+  if (t === 'slap') slapEditor();
   if (t !== 'oad') {
     const s = document.querySelector<HTMLDetailsElement>(`#side .sec[data-slide="${t}"]`);
     if (s) { s.open = true; s.scrollIntoView({ block: 'start' }); }
   }
   drawElev();
   drawHM();
+  drawSlap();
 }
 
 export function initSlides(): void {
@@ -163,7 +166,7 @@ export function initSlides(): void {
     if (a.dataset.to === 'own') { S[k] = dc(STD()[k]); curM()[k] = S[k]; } else { curM()[k] = null; S[k] = STD()[k]; }
     save(); buildEditors(); renderAll(); blockScopeNotes(); renderMBar();
   });
-  document.querySelectorAll<HTMLSelectElement>('#elevbase,.vsbase').forEach(x => {
+  document.querySelectorAll<HTMLSelectElement>('#elevbase,.vsbase,#slapbase').forEach(x => {
     x.onchange = e => { const s = slideNow(); if (!s || s.type === 'oad') return; s.base = (e.target as HTMLSelectElement).value; save(); renderMBar(); applySlide(); };
   });
   $('stabs').addEventListener('click', e => {
@@ -209,6 +212,7 @@ export function initSlides(): void {
     const n = S.slides.filter((s: Slide) => s.type === t).length;
     const s: Slide = { id: uid(), type: t as Slide['type'], name: SLIDE_TYPES[t] + (n ? ' ' + (n + 1) : ''), fps: [], base: base.id };
     if (t === 'los' || t === 'wez') { s.vp = []; s.bands = dc(VS_BANDS[t]); }
+    if (t === 'slap') { delete s.fps; s.slap = SLAP_DEF(); }
     S.slides.push(s); S.slide = s.id;
     $('saddmenu').classList.remove('open');
     save(); renderMBar(); applySlide();

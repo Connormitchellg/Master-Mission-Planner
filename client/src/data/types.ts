@@ -2,7 +2,7 @@
 import type { LatLon } from '../lib/mgrs';
 
 export type PointKind = 'T' | 'W' | 'IP' | 'HA' | 'BP' | 'OP';
-export type SlideType = 'oad' | 'elev' | 'los' | 'wez';
+export type SlideType = 'oad' | 'elev' | 'los' | 'wez' | 'slap';
 export type LineStyle = 'solid' | 'dashed' | 'dotted';
 
 /** n: 'true' draws the OAD true-north-up; otherwise grid north is up. */
@@ -102,6 +102,23 @@ export interface Slide {
   lg?: LatLon;
   /** OAD slides: HA heat map. */
   hm?: HaMap;
+  /** SLAP slides. */
+  slap?: SlapData;
+}
+
+/** SLAP slide inputs. Times are HHMM text; blank means automatic. */
+export interface SlapData {
+  loc: string;
+  date: string;
+  off: string;
+  tos: [string, string];
+  win: [string, string];
+  start: string;
+  body: 'auto' | 'sun' | 'moon' | 'both';
+  /** Site summary rows highlighted or cleared by hand. */
+  hl: Record<string, boolean>;
+  notes: string;
+  concl: string;
 }
 
 export interface DataBlock { oca: string; zoom: string; cntr: string; bingo: string; ver: string }
