@@ -2,7 +2,7 @@
 import L from 'leaflet';
 import { S, save } from '../state';
 import { $, esc, flash, pathD } from '../lib/dom';
-import { omap, fc, PW, PH } from './page';
+import { fc, PW, PH, P, LL, ROT } from './page';
 
 const SUA_URL = 'https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services/Special_Use_Airspace/FeatureServer/0/query';
 const SUA_COL: Record<string, string> = { R: '#ff2a2a', P: '#ff2a2a', MOA: '#ff8c00', W: '#2f8bff', A: '#c040ff', NSA: '#00b3b3', D: '#ff2a2a' };
@@ -62,11 +62,11 @@ export function initViewerAirspace(map: L.Map): void {
 /* ---- OAD: boundaries + name labels ---- */
 let oSua: SuaFeature[] = [], oSuaKey = '';
 function loadOSua(): void {
-  const key = fc!.join(',') + S.frame.scale + '/' + PW + 'x' + PH;
+  const key = fc!.join(',') + S.frame.scale + '/' + PW + 'x' + PH + '/' + ROT.toFixed(3);
   if (key === oSuaKey) return;
   oSuaKey = key; oSua = [];
-  const a = omap.containerPointToLatLng([0, PH]), b = omap.containerPointToLatLng([PW, 0]);
-  suaFetch([a.lng, a.lat, b.lng, b.lat], 0.0001).then(fs => { oSua = fs; drawOSua(); }).catch(() => { oSuaKey = ''; });
+  const cs = [LL(0, 0), LL(PW, 0), LL(0, PH), LL(PW, PH)], la = cs.map(c => c[0]), lo = cs.map(c => c[1]);
+  suaFetch([Math.min(...lo), Math.min(...la), Math.max(...lo), Math.max(...la)], 0.0001).then(fs => { oSua = fs; drawOSua(); }).catch(() => { oSuaKey = ''; });
 }
 
 export function drawOSua(): void {
@@ -78,7 +78,7 @@ export function drawOSua(): void {
   for (const f of oSua) {
     const p = f.properties, col = suaCol(p.TYPE_CODE), polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
     for (const poly of polys) for (const ring of poly) {
-      const pts = ring.map(([lo, la]: number[]) => { const c = omap.latLngToContainerPoint([la, lo]); return [c.x, c.y]; });
+      const pts = ring.map(([lo, la]: number[]) => P(la, lo));
       h += `<path d="${pathD(pts)}Z" fill="none" stroke="${col}" stroke-width="2.2" ${p.TYPE_CODE === 'MOA' ? 'stroke-dasharray="9 5"' : ''}/>`;
       /* label at the first boundary point that falls inside the page */
       const ins = pts.find((q: number[]) => q[0] > 40 && q[0] < PW - 120 && q[1] > 40 && q[1] < PH - 40);

@@ -4,7 +4,7 @@ import { $, esc, tw } from '../lib/dom';
 import { D2R, R2D } from '../lib/mgrs';
 import { brg, distNM, pad3 } from '../lib/geo';
 import type { OverlayLine, OverlayPoint } from '../data/types';
-import { P, PW, PH, fc, mpx, magOf } from './page';
+import { P, PW, PH, fc, mpx, magOf, pageAng } from './page';
 import { draft } from './overlayEditor';
 import { drawElev } from '../slides/elevation';
 
@@ -66,7 +66,7 @@ function drawPt(p: OverlayPoint): string {
     /* an IP off the page sits on the page edge, like standard edge callouts */
     const m = 16 * K;
     x = Math.max(m, Math.min(PW - m, x)); y = Math.max(m, Math.min(PH - m, y));
-    const t = ipHdg(p), a = t * D2R, ux = Math.sin(a), uy = -Math.cos(a), r = 8, L = 22;
+    const t = ipHdg(p), a = pageAng(t) * D2R, ux = Math.sin(a), uy = -Math.cos(a), r = 8, L = 22;
     const x1 = ux * (r + 3), y1 = uy * (r + 3), x2 = ux * (r + L), y2 = uy * (r + L), hx = x2 - ux * 10, hy = y2 - uy * 10, px_ = -uy * 4.5, py_ = ux * 4.5;
     const dd = ipDist(p), l2 = pad3(magOf(t)) + '/' + (dd ? ' ' + dd + (/[a-z]/i.test(dd) ? '' : 'NM') : '');
     return TS(x, y, K, `<circle class="hit" data-act="move" data-id="${id}" r="${r}" fill="#fff" fill-opacity=".01" stroke="#000" stroke-width="3.6" stroke-dasharray="4.6 3.8"/>`

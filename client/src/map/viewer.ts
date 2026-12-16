@@ -5,7 +5,7 @@ import { $, flash, pathD } from '../lib/dom';
 import { ll2utm, utm2ll, mgrsStr, parseLoc, type LatLon } from '../lib/mgrs';
 import { mppAt, pageMpp, PXIN, distNM } from '../lib/geo';
 import { mkTiles, resetGoogleSession } from './tiles';
-import { gridLines, along } from './grid';
+import { gridLines, along, mapProj, gridNorthAng } from './grid';
 import { initViewerAirspace } from '../oad/airspace';
 import { openOAD } from '../oad/page';
 import { show } from '../lib/dom';
@@ -32,7 +32,7 @@ export function drawViewerGrid(): void {
   const step = z >= 12 ? 1000 : z >= 9 ? 10000 : z >= 6 ? 100000 : 0;
   let html = '';
   if (step) {
-    const u = ll2utm(c.lat, c.lng), ls = gridLines(map, sz.x, sz.y, step, u.zone, u.south), col = S.vbase !== 'topo' ? '#ffffff' : '#000000';
+    const u = ll2utm(c.lat, c.lng), ls = gridLines(...mapProj(map), sz.x, sz.y, step, u.zone, u.south), col = S.vbase !== 'topo' ? '#ffffff' : '#000000';
     for (const l of ls) {
       const major = l.v % (step * 10) === 0;
       html += `<path d="${pathD(l.pts)}" fill="none" stroke="${col}" stroke-opacity="${major ? .9 : .55}" stroke-width="${major ? 1.6 : 1}"/>`;
@@ -71,6 +71,8 @@ export function drawFrame(): void {
   const wpx = S.fw * PXIN, hpx = S.fh * PXIN;
   fr.style.width = wpx * mppP / mppV + 'px'; fr.style.height = hpx * mppP / mppV + 'px';
   fr.style.left = p.x + 'px'; fr.style.top = p.y + 'px';
+  /* OADs are built grid-north-up: the frame shows that footprint */
+  fr.style.transform = `translate(-50%,-50%) rotate(${gridNorthAng(c).toFixed(3)}deg)`;
   fr.querySelector('span')!.textContent = `OAD frame  1:${scale / 1000}k  ${+(+S.fw).toFixed(2)} x ${+(+S.fh).toFixed(2)} in = ${(wpx * mppP / 1000).toFixed(1)} x ${(hpx * mppP / 1000).toFixed(1)} km  center ${mgrsStr(c[0], c[1], 8)}`;
   if (document.activeElement !== $('fw')) $('fw').value = S.fw;
   if (document.activeElement !== $('fh')) $('fh').value = S.fh;

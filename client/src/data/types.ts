@@ -5,7 +5,8 @@ export type PointKind = 'T' | 'W' | 'IP' | 'HA' | 'BP' | 'OP';
 export type SlideType = 'oad' | 'elev' | 'los' | 'wez';
 export type LineStyle = 'solid' | 'dashed' | 'dotted';
 
-export interface Frame { c: LatLon; scale: number; w: number; h: number }
+/** n: 'true' draws the OAD true-north-up; otherwise grid north is up. */
+export interface Frame { c: LatLon; scale: number; w: number; h: number; n?: 'true' }
 
 export interface OverlayPoint {
   id: string;

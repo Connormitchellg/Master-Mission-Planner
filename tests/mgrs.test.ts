@@ -47,3 +47,14 @@ describe('geodesy', () => {
     expect(pad3(359.6)).toBe('000');
   });
 });
+
+import { gridNorthAng } from '../client/src/map/grid';
+describe('grid convergence', () => {
+  it('is zero on the central meridian and matches atan(tan(dlon) sin(lat)) elsewhere', () => {
+    expect(Math.abs(gridNorthAng([35, -117]))).toBeLessThan(1e-3);
+    for (const [lat, lon, l0] of [[35.3, -116.2, -117], [26.7, 127.8, 129], [-33.9, 151.2, 153]]) {
+      const g = Math.atan(Math.tan((lon - l0) * Math.PI / 180) * Math.sin(lat * Math.PI / 180)) * 180 / Math.PI;
+      expect(gridNorthAng([lat, lon])).toBeCloseTo(g, 2);
+    }
+  });
+});

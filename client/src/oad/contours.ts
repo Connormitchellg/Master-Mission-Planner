@@ -5,7 +5,7 @@ import { $ } from '../lib/dom';
 import { R2D } from '../lib/mgrs';
 import { M2FT } from '../lib/geo';
 import { demTileZ, MAX_DEM_Z } from '../terrain/dem';
-import { omap, fc, PW, PH } from './page';
+import { omap, fc, PW, PH, OW, OH, ROT, c2p } from './page';
 
 interface DemGrid { z: number; cw: number; ch: number; e: Float32Array; px0: number; py0: number }
 let demCache: { key: string; p: Promise<DemGrid> | null } = { key: '', p: null };
@@ -15,7 +15,7 @@ let contSeq = 0;
 function demGrid(): Promise<DemGrid & { k: number; ox: number; oy: number }> {
   const Z = omap.getZoom(), z = Math.max(8, Math.min(MAX_DEM_Z - 1, Math.round(Z))), k = 2 ** (Z - z);
   const o = omap.project(omap.containerPointToLatLng([0, 0]), Z);
-  const m = 24, gx0 = Math.floor((o.x - m) / k), gy0 = Math.floor((o.y - m) / k), gx1 = Math.ceil((o.x + PW + m) / k), gy1 = Math.ceil((o.y + PH + m) / k);
+  const m = 24, gx0 = Math.floor((o.x - m) / k), gy0 = Math.floor((o.y - m) / k), gx1 = Math.ceil((o.x + OW + m) / k), gy1 = Math.ceil((o.y + OH + m) / k);
   const tx0 = Math.floor(gx0 / 256), ty0 = Math.floor(gy0 / 256), tx1 = Math.floor(gx1 / 256), ty1 = Math.floor(gy1 / 256);
   const key = [z, tx0, ty0, tx1, ty1].join('/');
   if (demCache.key === key) return demCache.p!.then(g => Object.assign({}, g, { k, ox: o.x, oy: o.y }));
@@ -55,14 +55,15 @@ export function drawContours(): void {
     /* only contour the cells that land on the page */
     let lo = 1e9, hi = -1e9;
     const X0 = Math.max(0, Math.floor(g.ox / g.k - g.px0)), Y0 = Math.max(0, Math.floor(g.oy / g.k - g.py0));
-    const X1 = Math.min(g.cw, Math.ceil((g.ox + PW) / g.k - g.px0)), Y1 = Math.min(g.ch, Math.ceil((g.oy + PH) / g.k - g.py0));
+    const X1 = Math.min(g.cw, Math.ceil((g.ox + OW) / g.k - g.px0)), Y1 = Math.min(g.ch, Math.ceil((g.oy + OH) / g.k - g.py0));
     for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) { const v = g.e[y * g.cw + x]; if (v < lo) lo = v; if (v > hi) hi = v; }
     const th: number[] = [];
     for (let t = Math.ceil(lo / iv) * iv; t <= hi; t += iv) th.push(t);
     if (th.length > 400) { svg.innerHTML = ''; return; }
     const cs = contours().size([g.cw, g.ch]).smooth(true).thresholds(th)(g.e as unknown as number[]);
     const P = (pt: number[]) => [((pt[0] + g.px0) * g.k - g.ox).toFixed(1), ((pt[1] + g.py0) * g.k - g.oy).toFixed(1)];
-    const onPage = (x: number, y: number) => x > -2 && x < PW + 2 && y > -2 && y < PH + 2;
+    /* contours are drawn in the map container, which turns with the map; page tests go through c2p */
+    const onPage = (x: number, y: number) => { const [a, b] = c2p(x, y); return a > -2 && a < PW + 2 && b > -2 && b < PH + 2; };
     let minor = '', major = '';
     const labels: { x: number; y: number; ang: number; v: number; len: number }[] = [];
     for (const c of cs) {
@@ -93,16 +94,19 @@ export function drawContours(): void {
     const keep: typeof labels = [];
     for (const l of labels) {
       if (keep.length >= 24) break;
-      if (l.x < 30 || l.x > PW - 30 || l.y < 20 || l.y > PH - 20) continue;
+      const [px, py] = c2p(l.x, l.y);
+      if (px < 30 || px > PW - 30 || py < 20 || py > PH - 20) continue;
       if (keep.some(o => Math.hypot(o.x - l.x, o.y - l.y) < 120)) continue;
       keep.push(l);
     }
     const lt = keep.map(l => {
-      let a = l.ang;
+      /* keep labels upright on the page */
+      let a = l.ang + ROT;
       if (a > 90) a -= 180;
       if (a < -90) a += 180;
+      a -= ROT;
       return `<text x="${l.x}" y="${l.y}" transform="rotate(${a.toFixed(0)} ${l.x} ${l.y})" dy="3" text-anchor="middle" font-family="Arial" font-size="9" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">${Math.round(l.v)}</text>`;
     }).join('');
-    svg.innerHTML = `<rect width="${PW}" height="${PH}" fill="#fff"/><path d="${minor}" fill="none" stroke="#6b6b6b" stroke-width=".6"/><path d="${major}" fill="none" stroke="#2b2b2b" stroke-width="1.3"/>${lt}`;
+    svg.innerHTML = `<rect width="${OW}" height="${OH}" fill="#fff"/><path d="${minor}" fill="none" stroke="#6b6b6b" stroke-width=".6"/><path d="${major}" fill="none" stroke="#2b2b2b" stroke-width="1.3"/>${lt}`;
   }).catch(() => { if (seq === contSeq) svg.innerHTML = ''; });
 }
