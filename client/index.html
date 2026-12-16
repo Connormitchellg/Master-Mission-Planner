@@ -58,6 +58,7 @@
 
       <details class="sec" data-slide="oad" open><summary>Map and frame</summary><div class="sb">
         <div class="f"><label>Base</label><select id="obase"><option value="contour">Contour lines</option><option value="topo">Topo map, grayscale</option><option value="imggray">Imagery, night B&amp;W</option><option value="img">Imagery, color</option></select></div>
+        <div class="f"><label>North up</label><select id="north"><option value="grid">Grid</option><option value="true">True</option></select></div>
         <div class="f"><label>Center</label><span id="fcenter" style="font-family:ui-monospace,Consolas,monospace;font-size:12.5px"></span></div>
         <div class="f"><label>Scale</label><span id="fscale"></span></div>
         <div class="f"><label>Lighter / darker</label><input type="range" id="bri" min="40" max="180" step="2"></div>
@@ -133,8 +134,7 @@
     <button id="opener" title="Show panel">&raquo; Panel</button>
     <div id="slidebar"><span class="lbl">Slides</span><div id="stabs"></div><div class="addw"><button id="sadd">+ Add slide</button><div id="saddmenu"><div id="saddmain"><button data-st="oadnew">New OAD</button><button data-st="elev">Elevation analysis</button><button data-st="los">LOS comms</button><button data-st="wez">Threat WEZ</button></div><div id="saddpick" style="display:none"></div></div></div></div>
     <div id="pagewrap"><div id="page">
-      <div id="omap"></div>
-      <svg id="ocont" viewBox="0 0 1000 750"></svg>
+      <div id="orot"><div id="omap"></div><svg id="ocont" viewBox="0 0 1000 750"></svg></div>
       <svg id="ogrid" viewBox="0 0 1000 750"></svg>
       <svg id="osua" viewBox="0 0 1000 750"></svg>
       <svg id="ovs" viewBox="0 0 1000 750"></svg>

@@ -8,7 +8,7 @@ import { demTileZ, type DemTile } from '../terrain/dem';
 import { viewshed, smoothMask, type ViewshedObserver } from '../analysis/viewshed';
 import { THREATS, thRange } from '../analysis/threats';
 import type { Band, CoveragePoint, Slide } from '../data/types';
-import { P, LL, PW, PH, fc, mpx, pagePt } from '../oad/page';
+import { P, LL, PW, PH, ROT, fc, mpx, pagePt } from '../oad/page';
 import { SK } from '../oad/overlays';
 import { BK, relabel, type Rect } from '../oad/blocks';
 import { adding, draft, setMode, stopAdd } from '../oad/overlayEditor';
@@ -42,10 +42,12 @@ async function vsCompute(sl: Slide): Promise<Coverage> {
   x0 -= 4; y0 -= 4; x1 += 4; y1 += 4;
   const st = Math.max(1.5, Math.sqrt((x1 - x0) * (y1 - y0) / 260000)), nx = Math.ceil((x1 - x0) / st) + 1, ny = Math.ceil((y1 - y0) / st) + 1, mpc = st * M;
   const clat = LL(PW / 2, PH / 2)[0], z = Math.max(9, Math.min(14, Math.round(Math.log2(156543.03 * Math.cos(clat * D2R) / mpc)))), n = 2 ** z;
-  const TX = new Float64Array(nx), TY = new Float64Array(ny);
-  for (let i = 0; i < nx; i++) TX[i] = mercX(LL(x0 + i * st, PH / 2)[1], n) * 256 - .5;
-  for (let j = 0; j < ny; j++) TY[j] = mercY(LL(PW / 2, y0 + j * st)[0], n) * 256 - .5;
-  const tx0 = Math.floor(Math.min(TX[0], TX[nx - 1]) / 256), tx1 = Math.floor(Math.max(TX[0], TX[nx - 1]) / 256) + 1, ty0 = Math.floor(TY[0] / 256), ty1 = Math.floor(TY[ny - 1] / 256) + 1;
+  /* page pixels map to web-mercator pixels by an affine transform (the page may be turned to grid north) */
+  const W = (x: number, y: number): [number, number] => { const l = LL(x, y); return [mercX(l[1], n) * 256 - .5, mercY(l[0], n) * 256 - .5]; };
+  const A0 = W(x0, y0), Ai = W(x0 + st * 64, y0), Aj = W(x0, y0 + st * 64);
+  const ix = (Ai[0] - A0[0]) / 64, iy = (Ai[1] - A0[1]) / 64, jx = (Aj[0] - A0[0]) / 64, jy = (Aj[1] - A0[1]) / 64;
+  const cxs = [0, nx - 1].flatMap(i => [0, ny - 1].map(j => A0[0] + i * ix + j * jx)), cys = [0, nx - 1].flatMap(i => [0, ny - 1].map(j => A0[1] + i * iy + j * jy));
+  const tx0 = Math.floor(Math.min(...cxs) / 256), tx1 = Math.floor(Math.max(...cxs) / 256) + 1, ty0 = Math.floor(Math.min(...cys) / 256), ty1 = Math.floor(Math.max(...cys) / 256) + 1;
   if ((tx1 - tx0 + 1) * (ty1 - ty0 + 1) > 400) throw new Error('Area too large');
   const T: Record<string, DemTile> = {}, ps: Promise<void>[] = [];
   for (let x = tx0; x <= tx1; x++) for (let y = ty0; y <= ty1; y++) ps.push(demTileZ(z, x, y).then(a => { T[x + '/' + y] = a; }));
@@ -54,9 +56,8 @@ async function vsCompute(sl: Slide): Promise<Coverage> {
   const G = new Float32Array(nx * ny);
   let bad = 0;
   for (let j = 0; j < ny; j++) {
-    const py = TY[j], yy = Math.floor(py), ty = py - yy;
     for (let i = 0; i < nx; i++) {
-      const px = TX[i], xx = Math.floor(px), tx = px - xx;
+      const px = A0[0] + i * ix + j * jx, py = A0[1] + i * iy + j * jy, xx = Math.floor(px), yy = Math.floor(py), tx = px - xx, ty = py - yy;
       const v = (gp(xx, yy) * (1 - tx) + gp(xx + 1, yy) * tx) * (1 - ty) + (gp(xx, yy + 1) * (1 - tx) + gp(xx + 1, yy + 1) * tx) * ty;
       if (!isFinite(v)) bad++;
       G[j * nx + i] = v;
@@ -88,7 +89,7 @@ type VsEntry = { key: string; busy: boolean; x?: Coverage; err?: string };
 export const VSC = new Map<string, VsEntry>();
 function vsKey(sl: Slide): string {
   const f = oadOf(sl);
-  return JSON.stringify([f && f.frame, PW, PH, sl.type, sl.vp!.map(v => [v.lat.toFixed(6), v.lon.toFixed(6), v.ht, sl.type === 'wez' ? v.rng : 0]), sl.bands!.map(b => [b.alt, b.ref, b.col])]);
+  return JSON.stringify([f && f.frame, PW, PH, ROT.toFixed(4), sl.type, sl.vp!.map(v => [v.lat.toFixed(6), v.lon.toFixed(6), v.ht, sl.type === 'wez' ? v.rng : 0]), sl.bands!.map(b => [b.alt, b.ref, b.col])]);
 }
 export function vsResult(sl: Slide): VsEntry {
   const key = vsKey(sl);
