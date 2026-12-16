@@ -1,6 +1,7 @@
 /* Start page, master missions, missions and the slide bar. */
 import { S, V, DB, STD, curM, isStd, loadScope, syncBack, save, slideNow, oadOf, syncFrame, curSlide } from '../state';
 import { DEF, MK, INH } from '../data/defaults';
+import { copyMission } from '../data/migrate';
 import type { Scope, Slide } from '../data/types';
 import { $, esc, flash, dc, uid, show } from '../lib/dom';
 import { mgrsStr } from '../lib/mgrs';
@@ -17,7 +18,9 @@ const SLIDE_TYPES: Record<string, string> = { elev: 'Elevation analysis', los: '
 function newScope(base: Scope | null): Scope {
   const M: any = { id: uid() };
   for (const k of MK) M[k] = base ? (INH.includes(k) ? null : dc(base[k])) : dc(DEF[k]);
-  M.points = []; M.lines = []; M.slides = []; M.slide = null;
+  /* a new mission starts with a copy of the master's overlays; after that the two are independent */
+  M.points = base ? dc(base.points || []) : []; M.lines = base ? dc(base.lines || []) : [];
+  M.slides = []; M.slide = null;
   return M;
 }
 
@@ -42,7 +45,7 @@ export function renderStart(): void {
   $('smaster').innerHTML = DB.masters.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('') + `<option value="__new">+ Create new master mission…</option>`;
   $('smaster').value = m.id;
   $('smname').textContent = m.name || '';
-  $('smlist').innerHTML = m.missions.length ? m.missions.map(x => `<div class="mrow2"><div><b>${esc(x.name)}</b><small>${(x.slides || []).length} slide${(x.slides || []).length === 1 ? '' : 's'}</small></div><button class="pri" data-mload="${x.id}">Load</button><button data-mren="${x.id}">Rename</button><button data-mdel="${x.id}" title="Delete mission">&times;</button></div>`).join('') : '';
+  $('smlist').innerHTML = m.missions.length ? m.missions.map(x => `<div class="mrow2"><div><b>${esc(x.name)}</b><small>${(x.slides || []).length} slide${(x.slides || []).length === 1 ? '' : 's'}</small></div><button class="pri" data-mload="${x.id}">Load</button><button data-mren="${x.id}">Rename</button>${DB.masters.length > 1 ? `<select data-mcopy="${x.id}" title="Copy to master mission"><option value="">Copy to</option>${DB.masters.filter(o => o !== m).map(o => `<option value="${o.id}">${esc(o.name || '')}</option>`).join('')}</select>` : ''}<button data-mdel="${x.id}" title="Delete mission">&times;</button></div>`).join('') : '';
   $<HTMLButtonElement>('smdel').disabled = DB.masters.length < 2;
 }
 
@@ -123,6 +126,15 @@ export function initSlides(): void {
     $('snewname').value = '';
     setScope(STD().id, M.id); openScope();
   };
+  $('smlist').addEventListener('change', e => {
+    const t = e.target as HTMLSelectElement, id = t.dataset.mcopy, to = DB.masters.find(o => o.id === t.value);
+    if (!id || !to) return;
+    syncBack();
+    const x = STD().missions.find(q => q.id === id)!;
+    (to.missions || (to.missions = [])).push(copyMission(x, STD(), uid()));
+    save(); renderStart();
+    flash(`Copied to ${to.name}.`);
+  });
   $('snewname').onkeydown = e => { if (e.key === 'Enter') $('snew').click(); };
   $('smlist').addEventListener('click', e => {
     const tg = e.target as HTMLElement;

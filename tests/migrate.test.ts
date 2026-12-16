@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildDoc, fixSlides, isPristine, mergeDocs, parseImport, EXPORT_FORMAT, LEGACY_EXPORT_FORMAT } from '../client/src/data/migrate';
+import { buildDoc, fixSlides, isPristine, mergeDocs, parseImport, EXPORT_FORMAT, LEGACY_EXPORT_FORMAT, copyMission } from '../client/src/data/migrate';
 
 const v4 = () => ({
   masters: [{ id: 'm1', name: 'Generic Road to War', points: [], lines: [], slides: [], missions: [{ id: 'x1', name: 'One', points: [], lines: [], slides: [{ id: 's1', type: 'oad', name: 'OAD 1', frame: { c: [33, -117], scale: 50000, w: 10, h: 7.5 } }], slide: 's1' }] }],
@@ -12,7 +12,8 @@ describe('documents', () => {
     expect(d.masters).toHaveLength(1);
     expect(d.masters[0].name).toBe('Generic Road to War');
     expect(d.masters[0].missions).toEqual([]);
-    expect(d.masters[0].comm![0][0]).toBe('A3*');
+    expect(d.masters[0].comm![0]).toEqual(['', '', '', '', '']);
+    expect(d.masters[0].tpl).toBe('TPL');
     expect(isPristine(d)).toBe(true);
   });
 
@@ -58,5 +59,32 @@ describe('import', () => {
     expect(r.doc.masters.map(m => m.id)).toEqual(['m0', 'm1']);
     expect(r.added).toBe(1);
     expect(mergeDocs(r.doc, inc).replaced).toBe(1);
+  });
+});
+
+describe('sample info blocks', () => {
+  it('clears untouched sample values and keeps edited ones', () => {
+    const sample = { comm: [['A3*', 'DASC / TAC(A)', 'BLACKLIST / SCARFACE 74', 'F914', 'BOLT'], ['A4*', 'TAD PRI', 'SEMINOLE 21', 'F919', 'CARBON'], ['26*', 'TAD ALT', 'SEMINOLE 21', '253.25', 'BRASS'], ['A1*', 'INTFLT', 'VIPER 91', 'A01.225', 'NICKEL']],
+      stack: [['24-28K', 'UAS'], ['23K', 'FW OUT'], ['22K', 'FW IN'], ['10-21K', 'FW CAS/DAS'], ["6000' MSL", 'COORD LVL'], ['SFC-6K MSL', 'RW']],
+      tpl: 'TPL\n1) IDF\n2) ARMOR\n3) MECH\n4) SAM/ADA*\n5) TECH & PERS', data: { oca: '500', ver: 'v1.0' } };
+    const edited = { comm: [['A1', 'MINE', 'X 11', '123.4', 'RED']], tpl: 'TPL\n1) ARMOR', data: { ver: 'v2' } };
+    const d = buildDoc({ v4: { masters: [{ id: 'm', name: 'M', points: [], lines: [], slides: [], ...sample, missions: [{ id: 'x', name: 'X', points: [], lines: [], slides: [], ...edited }] }], cm: 'm', cur: 'master', mig5: 1 } });
+    const m: any = d.masters[0], x: any = m.missions[0];
+    expect(m.comm[0]).toEqual(['', '', '', '', '']); expect(m.stack).toHaveLength(6); expect(m.stack[0]).toEqual(['', '']);
+    expect(m.tpl).toBe('TPL'); expect(m.data).toEqual({ oca: '500', ver: '' });
+    expect(x.comm).toEqual(edited.comm); expect(x.tpl).toBe(edited.tpl); expect(x.data.ver).toBe('v2');
+    expect(d.mig6).toBe(1);
+  });
+});
+
+describe('copy mission to another master', () => {
+  it('keeps its overlays and the blocks it took from its old master', () => {
+    const from: any = { id: 'm1', comm: [['A1', 'X', 'Y', '1', 'RED']], stack: [['1K', 'RW']], tpl: 'TPL\n1) IDF', data: { ver: 'v3' } };
+    const x: any = { id: 'x', name: 'Op', comm: null, stack: [['2K', 'FW']], tpl: null, data: null, points: [{ id: 'p' }], lines: [], slides: [{ id: 's' }] };
+    const c: any = copyMission(x, from, 'y');
+    expect(c.id).toBe('y'); expect(c.name).toBe('Op');
+    expect(c.comm).toEqual(from.comm); expect(c.stack).toEqual([['2K', 'FW']]); expect(c.tpl).toBe(from.tpl); expect(c.data).toEqual({ ver: 'v3' });
+    expect(c.points).toEqual([{ id: 'p' }]); expect(c.slides).toEqual([{ id: 's' }]);
+    c.comm[0][0] = 'Z'; expect(from.comm[0][0]).toBe('A1'); expect(x.comm).toBeNull();
   });
 });

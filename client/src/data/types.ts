@@ -164,4 +164,6 @@ export interface PlannerDoc {
   cur: string;
   view?: ViewState | null;
   mig5?: number;
+  /** Sample info-block values cleared. */
+  mig6?: number;
 }

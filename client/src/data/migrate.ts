@@ -1,6 +1,6 @@
 /* Builds and upgrades the planner document, including data saved by the single-file OAD Builder
    (browser storage keys oadbuilder.v2 / v3 / v4). */
-import { DEF, MK, DEFAULT_MASTER_NAME } from './defaults';
+import { DEF, MK, INH, DEFAULT_MASTER_NAME } from './defaults';
 import type { Master, PlannerDoc, Scope } from './types';
 
 const dc = <T>(o: T): T => (o == null ? o : JSON.parse(JSON.stringify(o)));
@@ -16,6 +16,24 @@ export function seedState(v2: any): Record<string, any> {
     Object.assign(S, v2);
   }
   return S;
+}
+
+/** Sample info-block values that earlier versions put in every new master mission. */
+const SAMPLE = {
+  comm: [['A3*', 'DASC / TAC(A)', 'BLACKLIST / SCARFACE 74', 'F914', 'BOLT'], ['A4*', 'TAD PRI', 'SEMINOLE 21', 'F919', 'CARBON'],
+    ['26*', 'TAD ALT', 'SEMINOLE 21', '253.25', 'BRASS'], ['A1*', 'INTFLT', 'VIPER 91', 'A01.225', 'NICKEL']],
+  stack: [['24-28K', 'UAS'], ['23K', 'FW OUT'], ['22K', 'FW IN'], ['10-21K', 'FW CAS/DAS'], ["6000' MSL", 'COORD LVL'], ['SFC-6K MSL', 'RW']],
+  tpl: 'TPL\n1) IDF\n2) ARMOR\n3) MECH\n4) SAM/ADA*\n5) TECH & PERS',
+};
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+/** Blanks info blocks that still hold the untouched sample values. Edited blocks are kept. */
+export function clearSamples(sc: Scope): void {
+  const s = sc as any;
+  if (same(s.comm, SAMPLE.comm)) s.comm = dc(DEF.comm);
+  if (same(s.stack, SAMPLE.stack)) s.stack = dc(DEF.stack);
+  if (s.tpl === SAMPLE.tpl) s.tpl = DEF.tpl;
+  if (s.data && s.data.ver === 'v1.0') s.data.ver = '';
 }
 
 /** Document from whatever was stored; applies the one-time "Earlier work" move (mig5). */
@@ -48,8 +66,21 @@ export function buildDoc(src: LegacyStorage, now: number = Date.now()): PlannerD
     DB.mig5 = 1;
   }
   for (const m of DB.masters) if (!m.missions) m.missions = [];
+  if (!DB.mig6) {
+    for (const m of DB.masters) { clearSamples(m); for (const x of m.missions) clearSamples(x); }
+    DB.mig6 = 1;
+  }
   if (!DB.masters.some(m => m.id === DB!.cm)) DB.cm = DB.masters[0].id;
   return DB;
+}
+
+/** Copy of a mission for another master mission: its own overlays and slides, and the info blocks
+    it took from its old master kept as they were. The target master's data is not merged in. */
+export function copyMission(x: Scope, from: Scope, id: string): Scope {
+  const c = dc(x);
+  c.id = id;
+  for (const k of INH) if (c[k] == null) c[k] = dc(from[k] ?? DEF[k]);
+  return c;
 }
 
 /** Every OAD is its own slide with its own frame; analysis slides sit on one OAD (base). */
