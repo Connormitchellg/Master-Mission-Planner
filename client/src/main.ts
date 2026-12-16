@@ -20,7 +20,7 @@ import { mgrsStr } from './lib/mgrs';
 
 async function start(): Promise<void> {
   initState(await loadDoc());
-  if (isOffline()) {
+  if (isOffline() && !__STANDALONE__) {
     const b = $('banner');
     b.innerHTML = '<button>&times;</button>Planner server not running.<small>Changes are stored in this browser only.</small>';
     (b.querySelector('button') as HTMLButtonElement).onclick = () => { b.style.display = 'none'; };

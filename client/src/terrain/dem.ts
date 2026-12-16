@@ -1,6 +1,7 @@
 /* Elevation tiles. 256 x 256 Web Mercator tiles of meters from the planner's elevation service (/api/terrain),
    which picks the best source per area (USGS 3DEP lidar, Japan GSI lidar, Copernicus GLO-30) and caches on disk.
-   Without the service, AWS Terrarium tiles are decoded in the page. */
+   The single-file build composes tiles in the page from the sources that allow it (3DEP, GSI, Terrarium).
+   Without either, AWS Terrarium tiles are decoded in the page. */
 import { mercX, mercY } from '../lib/geo';
 
 export const TERRARIUM_URL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
@@ -42,7 +43,11 @@ async function terrariumTile(z: number, x: number, y: number): Promise<Float32Ar
   return a;
 }
 
-let service = true;
+let service = !__STANDALONE__;
+
+/* in-page composer for the single-file build */
+let local: Promise<import('../../../shared/terrain').Terrain> | null = null;
+const inPage = () => (local ??= import('../../../shared/terrain').then(m => new m.Terrain({ fetch: (u, i) => fetch(u, i), browser: true })));
 
 export type DemTile = Float32Array | null;
 const cache = new Map<string, Promise<DemTile>>();
@@ -56,6 +61,11 @@ export function demTileZ(z: number, x: number, y: number): Promise<DemTile> {
   let p = cache.get(k);
   if (p) return p;
   p = (async () => {
+    if (__STANDALONE__) {
+      const r = await (await inPage()).tile(z, x, y);
+      demSources.set(k, r.sources.join(','));
+      return r.data;
+    }
     if (service) {
       try {
         const r = await fetch(`/api/terrain/${k}`);

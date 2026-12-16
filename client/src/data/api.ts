@@ -1,6 +1,8 @@
 /* Persistence. Desktop app: the app's data file through the preload bridge.
-   Browser: the local planner server, falling back to browser storage when it is not running. */
+   Browser: the local planner server, falling back to browser storage when it is not running.
+   Single-file build: browser storage only; picks up the old OAD Builder's saved data on first run. */
 import type { PlannerDoc } from './types';
+import { buildDoc } from './migrate';
 
 interface DesktopBridge {
   load(): Promise<PlannerDoc | null>;
@@ -13,8 +15,19 @@ const LOCAL_KEY = 'mmp.doc';
 let offline = false;
 export const isOffline = (): boolean => offline;
 
+function loadLocal(): PlannerDoc | null {
+  try {
+    const doc = JSON.parse(localStorage.getItem(LOCAL_KEY) || 'null');
+    if (doc || !__STANDALONE__) return doc;
+    const old = (k: string) => JSON.parse(localStorage.getItem('oadbuilder.' + k) || 'null');
+    const src = { v2: old('v2'), v3: old('v3'), v4: old('v4') };
+    return src.v2 || src.v3 || src.v4 ? buildDoc(src) : null;
+  } catch { return null; }
+}
+
 export async function loadDoc(): Promise<PlannerDoc | null> {
   if (desktop) return desktop.load();
+  if (__STANDALONE__) { offline = true; return loadLocal(); }
   try {
     const r = await fetch('/api/state', { cache: 'no-store' });
     if (!r.ok) throw new Error(String(r.status));
@@ -22,7 +35,7 @@ export async function loadDoc(): Promise<PlannerDoc | null> {
     return j.doc ?? null;
   } catch {
     offline = true;
-    try { return JSON.parse(localStorage.getItem(LOCAL_KEY) || 'null'); } catch { return null; }
+    return loadLocal();
   }
 }
 
