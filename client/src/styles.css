@@ -180,3 +180,6 @@ table.bt{width:100%;border-collapse:collapse;margin:8px 0 4px;font-size:12px}tab
 #pickmsg{display:none;position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:40;background:var(--acc);color:#04121f;font-weight:700;font-size:15px;padding:9px 18px;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.5);pointer-events:none;white-space:nowrap}
 #side .note:not([id^="bs-"]){display:none!important}
 #side .note a{color:var(--acc);font-size:12px}
+/* static page layers get their own compositing layers, so dragging a block or symbol does not repaint the contours */
+#omap,#ocont,#ogrid,#osua,#ovs{will-change:transform}
+.el{will-change:transform}
