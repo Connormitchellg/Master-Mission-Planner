@@ -61,3 +61,18 @@ describe('import', () => {
     expect(mergeDocs(r.doc, inc).replaced).toBe(1);
   });
 });
+
+describe('sample info blocks', () => {
+  it('clears untouched sample values and keeps edited ones', () => {
+    const sample = { comm: [['A3*', 'DASC / TAC(A)', 'BLACKLIST / SCARFACE 74', 'F914', 'BOLT'], ['A4*', 'TAD PRI', 'SEMINOLE 21', 'F919', 'CARBON'], ['26*', 'TAD ALT', 'SEMINOLE 21', '253.25', 'BRASS'], ['A1*', 'INTFLT', 'VIPER 91', 'A01.225', 'NICKEL']],
+      stack: [['24-28K', 'UAS'], ['23K', 'FW OUT'], ['22K', 'FW IN'], ['10-21K', 'FW CAS/DAS'], ["6000' MSL", 'COORD LVL'], ['SFC-6K MSL', 'RW']],
+      tpl: 'TPL\n1) IDF\n2) ARMOR\n3) MECH\n4) SAM/ADA*\n5) TECH & PERS', data: { oca: '500', ver: 'v1.0' } };
+    const edited = { comm: [['A1', 'MINE', 'X 11', '123.4', 'RED']], tpl: 'TPL\n1) ARMOR', data: { ver: 'v2' } };
+    const d = buildDoc({ v4: { masters: [{ id: 'm', name: 'M', points: [], lines: [], slides: [], ...sample, missions: [{ id: 'x', name: 'X', points: [], lines: [], slides: [], ...edited }] }], cm: 'm', cur: 'master', mig5: 1 } });
+    const m: any = d.masters[0], x: any = m.missions[0];
+    expect(m.comm[0]).toEqual(['', '', '', '', '']); expect(m.stack).toHaveLength(6); expect(m.stack[0]).toEqual(['', '']);
+    expect(m.tpl).toBe('TPL'); expect(m.data).toEqual({ oca: '500', ver: '' });
+    expect(x.comm).toEqual(edited.comm); expect(x.tpl).toBe(edited.tpl); expect(x.data.ver).toBe('v2');
+    expect(d.mig6).toBe(1);
+  });
+});
