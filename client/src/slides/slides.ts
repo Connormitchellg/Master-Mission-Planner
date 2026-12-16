@@ -17,7 +17,9 @@ const SLIDE_TYPES: Record<string, string> = { elev: 'Elevation analysis', los: '
 function newScope(base: Scope | null): Scope {
   const M: any = { id: uid() };
   for (const k of MK) M[k] = base ? (INH.includes(k) ? null : dc(base[k])) : dc(DEF[k]);
-  M.points = []; M.lines = []; M.slides = []; M.slide = null;
+  /* a new mission starts with a copy of the master's overlays; after that the two are independent */
+  M.points = base ? dc(base.points || []) : []; M.lines = base ? dc(base.lines || []) : [];
+  M.slides = []; M.slide = null;
   return M;
 }
 
