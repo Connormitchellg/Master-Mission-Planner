@@ -12,7 +12,8 @@ describe('documents', () => {
     expect(d.masters).toHaveLength(1);
     expect(d.masters[0].name).toBe('Generic Road to War');
     expect(d.masters[0].missions).toEqual([]);
-    expect(d.masters[0].comm![0][0]).toBe('A3*');
+    expect(d.masters[0].comm![0]).toEqual(['', '', '', '', '']);
+    expect(d.masters[0].tpl).toBe('TPL');
     expect(isPristine(d)).toBe(true);
   });
 

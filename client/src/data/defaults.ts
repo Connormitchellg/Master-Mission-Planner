@@ -3,11 +3,10 @@
 export const DEF = {
   center: [33.16, -114.97] as [number, number], zoom: 13, snap: true, vbase: 'clarity', isrc: 'clarity', gkey: '', obase: 'topo',
   frame: null, points: [], lines: [], els: {}, vis: {}, pw: 6, pt: 8,
-  comm: [['A3*', 'DASC / TAC(A)', 'BLACKLIST / SCARFACE 74', 'F914', 'BOLT'], ['A4*', 'TAD PRI', 'SEMINOLE 21', 'F919', 'CARBON'],
-    ['26*', 'TAD ALT', 'SEMINOLE 21', '253.25', 'BRASS'], ['A1*', 'INTFLT', 'VIPER 91', 'A01.225', 'NICKEL']],
-  stack: [['24-28K', 'UAS'], ['23K', 'FW OUT'], ['22K', 'FW IN'], ['10-21K', 'FW CAS/DAS'], ["6000' MSL", 'COORD LVL'], ['SFC-6K MSL', 'RW']],
-  tpl: 'TPL\n1) IDF\n2) ARMOR\n3) MECH\n4) SAM/ADA*\n5) TECH & PERS',
-  data: { oca: '', zoom: '', cntr: "50'", bingo: '', ver: 'v1.0' }, cint: 50, cidx: 5, mvOver: false, mvVal: '',
+  comm: Array.from({ length: 4 }, () => ['', '', '', '', '']),
+  stack: Array.from({ length: 6 }, () => ['', '']),
+  tpl: 'TPL',
+  data: { oca: '', zoom: '', cntr: "50'", bingo: '', ver: '' }, cint: 50, cidx: 5, mvOver: false, mvVal: '',
 } as Record<string, any>;
 
 /** Keys stored per master mission / mission. */
