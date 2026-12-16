@@ -62,11 +62,10 @@ export function demTileZ(z: number, x: number, y: number): Promise<DemTile> {
   if (p) return p;
   p = (async () => {
     if (__STANDALONE__) {
-      const r = await (await inPage()).tile(z, x, y);
-      demSources.set(k, r.sources.join(','));
-      return r.data;
-    }
-    if (service) {
+      /* some mobile browsers block fetch from a page opened as a file; images still load */
+      const r = await (await inPage()).tile(z, x, y).catch(() => null);
+      if (r) { demSources.set(k, r.sources.join(',')); return r.data; }
+    } else if (service) {
       try {
         const r = await fetch(`/api/terrain/${k}`);
         if (r.ok) {
