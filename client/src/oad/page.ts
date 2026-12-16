@@ -2,11 +2,11 @@
 import L from 'leaflet';
 import { S, V, save } from '../state';
 import { $, esc, show } from '../lib/dom';
-import { ll2utm, mgrsStr, type LatLon } from '../lib/mgrs';
+import { ll2utm, mgrsStr, D2R, type LatLon } from '../lib/mgrs';
 import { pageMpp, zoomFor, PXIN } from '../lib/geo';
 import { magvarAt, mvText } from '../lib/magvar';
 import { mkTiles } from '../map/tiles';
-import { gridLines, type GridLine } from '../map/grid';
+import { gridLines, gridNorthAng, type GridLine } from '../map/grid';
 import { pathD } from '../lib/dom';
 import { drawOSua } from './airspace';
 import { drawContours } from './contours';
@@ -27,6 +27,11 @@ export let fc: LatLon | null = null;
 export let zone = 0, south = false;
 /** Grid lines on the open OAD. */
 export let OL: GridLine[] = [];
+/** Map container size (covers the page at any rotation). */
+export let OW = 1000, OH = 750;
+/** Page angle of true north, degrees clockwise from page up. Grid north is page up unless the frame is true-north-up. */
+export let ROT = 0;
+let rc = 1, rs = 0;
 
 export const EL: Record<string, string> = { comm: 'Comm card', stack: 'Altitude stack', tpl: 'TPL', wpt: 'Waypoint table', tgt: 'Target table', compass: 'Compass rose', data: 'Data block' };
 const EXTRA: Record<string, string> = { gridlines: 'Grid lines', airspace: 'Restricted areas', gridlabels: 'Edge grid labels', points: 'Overlays' };
@@ -35,10 +40,17 @@ export const elIds = Object.keys(EL);
 /** Block k is shown. Analysis slides show no info blocks except the compass. */
 export const ON = (k: string): boolean => !!S.vis[k] && !(V.NOTAB && k !== 'compass');
 
+/** Map container pixel to page pixel (rotation about the page center). */
+export const c2p = (x: number, y: number): [number, number] => { const dx = x - OW / 2, dy = y - OH / 2; return [PW / 2 + dx * rc - dy * rs, PH / 2 + dx * rs + dy * rc]; };
+/** Page pixel to map container pixel. */
+export const p2c = (x: number, y: number): [number, number] => { const dx = x - PW / 2, dy = y - PH / 2; return [OW / 2 + dx * rc + dy * rs, OH / 2 - dx * rs + dy * rc]; };
 /** Page pixel of a lat/lon. */
-export const P = (lat: number, lon: number): [number, number] => { const c = omap.latLngToContainerPoint([lat, lon]); return [c.x, c.y]; };
+export const P = (lat: number, lon: number): [number, number] => { const c = omap.latLngToContainerPoint([lat, lon]); return c2p(c.x, c.y); };
 /** Lat/lon of a page pixel. */
-export const LL = (x: number, y: number): LatLon => { const l = omap.containerPointToLatLng([x, y]); return [l.lat, l.lng]; };
+export const LL = (x: number, y: number): LatLon => { const l = omap.containerPointToLatLng(p2c(x, y)); return [l.lat, l.lng]; };
+/** Page angle of a true bearing, degrees clockwise from page up. */
+export const pageAng = (t: number): number => t + ROT;
+
 /** Ground meters per page pixel. */
 export const mpx = (): number => pageMpp(S.frame.scale);
 /** Pointer position in page pixels. */
@@ -89,10 +101,16 @@ export function openOAD(): void {
   zone = u.zone; south = u.south;
   PW = Math.round((S.frame.w || 10) * PXIN); PH = Math.round((S.frame.h || 7.5) * PXIN);
   $('page').style.width = PW + 'px'; $('page').style.height = PH + 'px';
-  for (const id of ['ocont', 'ogrid', 'osua', 'opts', 'oelev', 'ovs', 'ovsx']) $(id).setAttribute('viewBox', `0 0 ${PW} ${PH}`);
+  for (const id of ['ogrid', 'osua', 'opts', 'oelev', 'ovs', 'ovsx']) $(id).setAttribute('viewBox', `0 0 ${PW} ${PH}`);
   fit();
-  omap.invalidateSize();
+  /* lay the map out north-up first, then turn it so grid north is page up */
+  sizeMap(0);
   omap.setView(fc!, zoomFor(fc![0], pageMpp(S.frame.scale)), { animate: false });
+  if (S.frame.n !== 'true') {
+    sizeMap(-gridNorthAng(fc!));
+    omap.setView(fc!, zoomFor(fc![0], pageMpp(S.frame.scale)), { animate: false });
+  }
+  $('north').value = S.frame.n === 'true' ? 'true' : 'grid';
   $('obase').value = S.obase;
   setOBase(S.obase);
   $('fcenter').textContent = mgrsStr(fc![0], fc![1], 8);
@@ -102,6 +120,20 @@ export function openOAD(): void {
   $('bscale').value = String(Math.round((S.bscale || 1) * 100));
   applyBK(); ssShow();
   buildEditors(); renderAll(); renderMBar(); applySlide();
+}
+
+/** Sizes the map container to cover the page when turned by rot degrees, and turns it. */
+function sizeMap(rot: number): void {
+  ROT = Math.abs(rot) < 1e-9 ? 0 : rot;
+  rc = Math.cos(ROT * D2R); rs = Math.sin(ROT * D2R);
+  const ac = Math.abs(rc), as = Math.abs(rs);
+  OW = ROT ? Math.ceil(PW * ac + PH * as) + 4 : PW; OH = ROT ? Math.ceil(PW * as + PH * ac) + 4 : PH;
+  const r = $('orot');
+  r.style.width = OW + 'px'; r.style.height = OH + 'px';
+  r.style.left = (PW - OW) / 2 + 'px'; r.style.top = (PH - OH) / 2 + 'px';
+  r.style.transform = ROT ? `rotate(${ROT}deg)` : '';
+  $('ocont').setAttribute('viewBox', `0 0 ${OW} ${OH}`);
+  omap.invalidateSize({ pan: false });
 }
 
 export function fit(): void {
@@ -130,7 +162,7 @@ export function renderAll(): void {
 }
 
 export function drawOGrid(): void {
-  OL = gridLines(omap, PW, PH, 1000, zone, south);
+  OL = gridLines(P, LL, PW, PH, 1000, zone, south);
   $('ogrid').innerHTML = S.vis.gridlines ? OL.map(l => `<path d="${pathD(l.pts)}" fill="none" stroke="#000" stroke-width="1.3"/>`).join('') : '';
 }
 
@@ -152,6 +184,10 @@ export function initPage(): void {
     setTimeout(() => { if (S.frame) jumpTo(S.frame.c, map.getZoom(), S.frame.c); drawViewerGrid(); }, 0);
   };
   $('obase').onchange = e => setOBase((e.target as HTMLSelectElement).value);
+  $('north').onchange = e => {
+    if ((e.target as HTMLSelectElement).value === 'true') S.frame.n = 'true'; else delete S.frame.n;
+    save(); openOAD();
+  };
   $('collapse').onclick = () => { $('oad').classList.add('collapsed'); setTimeout(fit, 170); };
   $('opener').onclick = () => { $('oad').classList.remove('collapsed'); setTimeout(fit, 170); };
   window.addEventListener('resize', () => { if ($('oad').classList.contains('act')) fit(); });

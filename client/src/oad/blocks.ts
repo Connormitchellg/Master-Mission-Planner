@@ -4,7 +4,7 @@ import { S, save } from '../state';
 import { $ } from '../lib/dom';
 import { D2R } from '../lib/mgrs';
 import { along } from '../map/grid';
-import { PW, PH, PS, OL, ON, elIds, fc } from './page';
+import { PW, PH, PS, OL, ON, elIds, fc, ROT } from './page';
 import { drawPoints } from './overlays';
 import { ER } from '../slides/elevation';
 import { VR } from '../slides/coverage';
@@ -116,8 +116,9 @@ export function relabel(): void {
 }
 
 /** Small, opaque rose: heading numbers are the dominant ring, 30-degree radials run to the center. */
-export function renderCompass(mv: number): void {
-  const Rr = 51, cx = 57, cy = 70;
+export function renderCompass(mvar: number): void {
+  /* ring is magnetic; the page is grid-north-up, so magnetic north sits at mag var + true-north offset */
+  const Rr = 51, cx = 57, cy = 70, mv = mvar + ROT;
   let t = '';
   for (let d = 0; d < 360; d += 10) {
     const a = (d + mv - 90) * D2R;
@@ -132,7 +133,7 @@ export function renderCompass(mv: number): void {
     const q = (d + mv - 90) * D2R;
     rad += `<line x1="${cx}" y1="${cy}" x2="${cx + (Rr - 17) * Math.cos(q)}" y2="${cy + (Rr - 17) * Math.sin(q)}" stroke="#000" stroke-width="${d === 0 ? 1.6 : .9}"/>`;
   }
-  const lbl = `N ${mv >= 0 ? '+' : ''}${mv.toFixed(1)}${mv >= 0 ? 'E' : 'W'}`;
+  const lbl = `N ${mvar >= 0 ? '+' : ''}${mvar.toFixed(1)}${mvar >= 0 ? 'E' : 'W'}`;
   $('el-compass').innerHTML = `<svg width="114" height="124" viewBox="0 0 114 124"><circle cx="${cx}" cy="${cy}" r="${Rr}" fill="#fff" stroke="#000" stroke-width="1.8"/><circle cx="${cx}" cy="${cy}" r="${Rr - 17}" fill="none" stroke="#000" stroke-width=".6"/>${t}${rad}<circle cx="${cx}" cy="${cy}" r="1.8" fill="#000"/><g transform="rotate(${mv} ${cx} ${cy})"><rect x="${cx - 27}" y="${cy - Rr - 16}" width="54" height="14" fill="#fff" stroke="#000"/><text x="${cx}" y="${cy - Rr - 5.5}" font-size="10" font-weight="700" text-anchor="middle" font-family="Arial">${lbl}</text></g></svg>`;
 }
 

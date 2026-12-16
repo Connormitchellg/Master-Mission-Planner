@@ -5,7 +5,7 @@ import { $, esc, flash, uid } from '../lib/dom';
 import { R2D, gridOf, mgrsStr, parseLocNear, type LatLon } from '../lib/mgrs';
 import { M2FT, pad3 } from '../lib/geo';
 import type { LineStyle, OverlayLine, OverlayPoint, PointKind } from '../data/types';
-import { P, LL, PW, PH, fc, mpx, magvar, magOf, pagePt } from './page';
+import { P, LL, PW, PH, ROT, fc, mpx, magvar, magOf, pagePt } from './page';
 import { KN, KF, SK, drawDraft, drawPoints, ipDist, ipHdg, nextNum, numOf, trps } from './overlays';
 import { renderTables } from './tables';
 import { settle } from './blocks';
@@ -265,7 +265,7 @@ export function initOverlayEditor(): void {
     else if (act === 'lbox') { l.bx = pdrag.lx + dx / SK(); l.by = pdrag.ly + dy / SK(); }
     else if (act === 'rot') {
       const [ox, oy] = pdrag.o, m = 16 * SK() * KF(p), cx = Math.max(m, Math.min(PW - m, ox)), cy = Math.max(m, Math.min(PH - m, oy));
-      p.hdg = (Math.atan2(x - cx, -(y - cy)) * R2D + 360) % 360;
+      p.hdg = ((Math.atan2(x - cx, -(y - cy)) * R2D - ROT) % 360 + 360) % 360;
     } else if (act === 'rs') {
       const [ox, oy] = pdrag.o, w = pdrag.w, h = pdrag.h, c = pdrag.c;
       const ax = c.includes('l') ? ox + w / 2 : ox - w / 2, ay = c.includes('t') ? oy + h / 2 : oy - h / 2;
