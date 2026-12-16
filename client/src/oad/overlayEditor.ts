@@ -11,6 +11,7 @@ import { renderTables } from './tables';
 import { settle } from './blocks';
 import { addFP, pickFor } from '../slides/elevation';
 import { addVP, VS_ADD } from '../slides/coverage';
+import { addHmPoint, hmReadout, HM_ADD } from './hamap';
 
 export interface AddMode { kind?: string; line?: LineStyle }
 export interface Draft { style: LineStyle; pts: LatLon[]; cur?: [number, number] }
@@ -27,6 +28,10 @@ export function setMode(m: AddMode | null): void {
   (['LP', 'TH'] as const).forEach(k => {
     const b = $('add' + k.toLowerCase());
     if (b) { const on = !!m && m.kind === k; b.classList.toggle('on', on); b.textContent = on ? 'Esc to cancel' : VS_ADD[k]; }
+  });
+  (['HC', 'HT'] as const).forEach(k => {
+    const b = $('add' + k.toLowerCase());
+    if (b) { const on = !!m && m.kind === k; b.classList.toggle('on', on); b.textContent = on ? 'Esc to cancel' : HM_ADD[k]; }
   });
   document.querySelectorAll<HTMLElement>('#ed-pts [data-addk]').forEach(b => {
     const on = !!m && b.dataset.addk === m.kind;
@@ -171,7 +176,8 @@ export function initOverlayEditor(): void {
     const [x, y] = pagePt(e);
     if (x < 0 || y < 0 || x > PW || y > PH) return;
     const ll = LL(x, y);
-    $('oreadout').textContent = `${mgrsStr(ll[0], ll[1], 10)}   ${ll[0].toFixed(5)}, ${ll[1].toFixed(5)}`;
+    const hr = hmReadout(x, y);
+    $('oreadout').textContent = `${mgrsStr(ll[0], ll[1], 10)}   ${ll[0].toFixed(5)}, ${ll[1].toFixed(5)}${hr ? '   ' + hr : ''}`;
     if (draft && draft.pts.length) { draft.cur = [x, y]; drawDraft(); }
   });
   $('page').addEventListener('click', e => {
@@ -182,6 +188,7 @@ export function initOverlayEditor(): void {
     setMode(null);
     if (k === 'FP') addFP(ll[0], ll[1]);
     else if (k === 'LP' || k === 'TH') addVP(k, ll[0], ll[1]);
+    else if (k === 'HC' || k === 'HT') addHmPoint(k, ll[0], ll[1]);
     else addPoint(k as PointKind, ll[0], ll[1]);
   });
   $('page').addEventListener('dblclick', e => { if (draft) { e.preventDefault(); finishLine(); } });

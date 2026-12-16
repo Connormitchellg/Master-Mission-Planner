@@ -138,8 +138,10 @@ table.jt td.l{text-align:left}
 #stabs select{padding:3px 6px;font-size:12.5px;border-radius:12px}
 #mnote{margin-top:6px}
 #side .sec[data-slide]:not(.show){display:none}
-#oelev,#ovs,#ovsx{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
-#ovsx .hit{pointer-events:all;cursor:move}
+#oelev,#ovs,#ovsx,#ohm{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
+#ovsx .hit,#ohm .hit{pointer-events:all;cursor:move}
+#page.adding #ohm *{pointer-events:none!important}
+#hmtrps .tg{padding:1px 0;gap:6px}#hmtrps input{width:auto}
 #page.adding #ovsx *{pointer-events:none!important}
 #oelev .hit{pointer-events:all;cursor:move}
 #oelev .tip{pointer-events:all;cursor:pointer}
@@ -182,5 +184,5 @@ table.bt{width:100%;border-collapse:collapse;margin:8px 0 4px;font-size:12px}tab
 #side .note:not([id^="bs-"]){display:none!important}
 #side .note a{color:var(--acc);font-size:12px}
 /* static page layers get their own compositing layers, so dragging a block or symbol does not repaint the contours */
-#omap,#ocont,#ogrid,#osua,#ovs{will-change:transform}
+#omap,#ocont,#ogrid,#osua,#ovs,#ohm{will-change:transform}
 .el{will-change:transform}

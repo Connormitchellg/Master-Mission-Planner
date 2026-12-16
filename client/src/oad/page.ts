@@ -101,7 +101,7 @@ export function openOAD(): void {
   zone = u.zone; south = u.south;
   PW = Math.round((S.frame.w || 10) * PXIN); PH = Math.round((S.frame.h || 7.5) * PXIN);
   $('page').style.width = PW + 'px'; $('page').style.height = PH + 'px';
-  for (const id of ['ogrid', 'osua', 'opts', 'oelev', 'ovs', 'ovsx']) $(id).setAttribute('viewBox', `0 0 ${PW} ${PH}`);
+  for (const id of ['ogrid', 'osua', 'ohm', 'opts', 'oelev', 'ovs', 'ovsx']) $(id).setAttribute('viewBox', `0 0 ${PW} ${PH}`);
   fit();
   /* lay the map out north-up first, then turn it so grid north is page up */
   sizeMap(0);

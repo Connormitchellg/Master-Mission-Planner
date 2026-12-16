@@ -2,9 +2,9 @@
 import { contours } from 'd3-contour';
 import { V, save, curSlide } from '../state';
 import { $, esc, flash, tw, uid } from '../lib/dom';
-import { D2R, gridOf, parseLocNear } from '../lib/mgrs';
-import { FT, mercX, mercY } from '../lib/geo';
-import { demTileZ, type DemTile } from '../terrain/dem';
+import { gridOf, parseLocNear } from '../lib/mgrs';
+import { FT } from '../lib/geo';
+import { terrainGrid } from '../oad/tgrid';
 import { viewshed, smoothMask, type ViewshedObserver } from '../analysis/viewshed';
 import { THREATS, thRange } from '../analysis/threats';
 import type { Band, CoveragePoint, Slide } from '../data/types';
@@ -40,30 +40,7 @@ async function vsCompute(sl: Slide): Promise<Coverage> {
     x0 = Math.max(x0, a); y0 = Math.max(y0, b); x1 = Math.min(x1, c); y1 = Math.min(y1, d);
   }
   x0 -= 4; y0 -= 4; x1 += 4; y1 += 4;
-  const st = Math.max(1.5, Math.sqrt((x1 - x0) * (y1 - y0) / 260000)), nx = Math.ceil((x1 - x0) / st) + 1, ny = Math.ceil((y1 - y0) / st) + 1, mpc = st * M;
-  const clat = LL(PW / 2, PH / 2)[0], z = Math.max(9, Math.min(16, Math.ceil(Math.log2(156543.03 * Math.cos(clat * D2R) / mpc)))), n = 2 ** z;
-  /* page pixels map to web-mercator pixels by an affine transform (the page may be turned to grid north) */
-  const W = (x: number, y: number): [number, number] => { const l = LL(x, y); return [mercX(l[1], n) * 256 - .5, mercY(l[0], n) * 256 - .5]; };
-  const A0 = W(x0, y0), Ai = W(x0 + st * 64, y0), Aj = W(x0, y0 + st * 64);
-  const ix = (Ai[0] - A0[0]) / 64, iy = (Ai[1] - A0[1]) / 64, jx = (Aj[0] - A0[0]) / 64, jy = (Aj[1] - A0[1]) / 64;
-  const cxs = [0, nx - 1].flatMap(i => [0, ny - 1].map(j => A0[0] + i * ix + j * jx)), cys = [0, nx - 1].flatMap(i => [0, ny - 1].map(j => A0[1] + i * iy + j * jy));
-  const tx0 = Math.floor(Math.min(...cxs) / 256), tx1 = Math.floor(Math.max(...cxs) / 256) + 1, ty0 = Math.floor(Math.min(...cys) / 256), ty1 = Math.floor(Math.max(...cys) / 256) + 1;
-  if ((tx1 - tx0 + 1) * (ty1 - ty0 + 1) > 400) throw new Error('Area too large');
-  const T: Record<string, DemTile> = {}, ps: Promise<void>[] = [];
-  for (let x = tx0; x <= tx1; x++) for (let y = ty0; y <= ty1; y++) ps.push(demTileZ(z, x, y).then(a => { T[x + '/' + y] = a; }));
-  await Promise.all(ps);
-  const gp = (X: number, Y: number) => { const a = T[Math.floor(X / 256) + '/' + Math.floor(Y / 256)]; return a ? a[(Y & 255) * 256 + (X & 255)] : NaN; };
-  const G = new Float32Array(nx * ny);
-  let bad = 0;
-  for (let j = 0; j < ny; j++) {
-    for (let i = 0; i < nx; i++) {
-      const px = A0[0] + i * ix + j * jx, py = A0[1] + i * iy + j * jy, xx = Math.floor(px), yy = Math.floor(py), tx = px - xx, ty = py - yy;
-      const v = (gp(xx, yy) * (1 - tx) + gp(xx + 1, yy) * tx) * (1 - ty) + (gp(xx, yy + 1) * (1 - tx) + gp(xx + 1, yy + 1) * tx) * ty;
-      if (!isFinite(v)) bad++;
-      G[j * nx + i] = v;
-    }
-  }
-  if (bad > nx * ny * .02) throw new Error('Terrain tiles did not load');
+  const { G, nx, ny, st, mpc } = await terrainGrid(x0, y0, x1, y1, 260000);
   const B = sl.bands!.filter(b => isFinite(+b.alt));
   const observers: ViewshedObserver[] = obs.map(o => ({
     x: (o.x - x0) / st, y: (o.y - y0) / st, htM: (+o.v.ht || 0) * FT,
@@ -115,7 +92,7 @@ function vsStat(): void {
   if (el) el.textContent = !r || !sl.vp!.length ? '' : r.busy ? 'Computing…' : r.err || '';
 }
 
-function missile(K: number, col: string): string {
+export function missile(K: number, col: string): string {
   return `<g transform="scale(${K})"><path d="M0 -10L1.5 -7.3V-3L4 0.8H1.5V5.2L4.3 9.6H-4.3L-1.5 5.2V0.8H-4L-1.5 -3V-7.3Z" fill="${col}" stroke="#000" stroke-width=".8" stroke-linejoin="round"/><path d="M0 -2.6V-0.2M0 6.4V9.6" stroke="#000" stroke-width=".6"/></g>`;
 }
 

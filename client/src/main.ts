@@ -12,6 +12,7 @@ import { initElevation, fpResult } from './slides/elevation';
 import { initCoverage, vsResult, VSC } from './slides/coverage';
 import { initSlides, renderMBar, renderStart, setScope, openScope } from './slides/slides';
 import { initTransfer } from './io/transfer';
+import { initHM } from './oad/hamap';
 import * as page from './oad/page';
 import { demLoad, demAt } from './terrain/dem';
 import { ipHdg } from './oad/overlays';
@@ -33,6 +34,7 @@ async function start(): Promise<void> {
   initSlides();
   initElevation();
   initCoverage();
+  initHM();
   initTransfer();
   renderMBar();
   renderStart();
@@ -41,7 +43,7 @@ async function start(): Promise<void> {
   /* test hook */
   (window as any).__oad = {
     vsResult, demLoad, demAt, fpResult, setScope, openScope, ipHdg, mgrsStr, VSC,
-    P: page.P, LL: page.LL,
+    P: page.P, LL: page.LL, showOAD: page.showOAD,
     get PW() { return page.PW; }, get PH() { return page.PH; }, get PS() { return page.PS; }, get omap() { return page.omap; },
     get S() { return S; }, get DB() { return DB; },
   };

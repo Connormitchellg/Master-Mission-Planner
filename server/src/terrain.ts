@@ -401,7 +401,7 @@ export class Terrain {
       const tmp = f + '.' + process.pid + '.tmp';
       await writeFile(tmp, deflateSync(Buffer.concat([Buffer.from([s.length]), s, pack(data)]), { level: 6 }));
       await rename(tmp, f);
-      if (!this.pruned) { this.pruned = true; void this.prune(); }
+      if (!this.pruned) { this.pruned = true; this.prune().catch(() => { /* best effort */ }); }
     } catch { /* cache is best effort */ }
   }
 
@@ -414,7 +414,7 @@ export class Terrain {
       for (const e of es) {
         const p = join(d, e.name);
         if (e.isDirectory()) await walk(p);
-        else { const st = await stat(p); files.push({ f: p, t: st.atimeMs || st.mtimeMs, n: st.size }); }
+        else if (!e.name.endsWith('.tmp')) { try { const st = await stat(p); files.push({ f: p, t: st.atimeMs || st.mtimeMs, n: st.size }); } catch { /* removed meanwhile */ } }
       }
     };
     await walk(this.o.cacheDir!);

@@ -8,6 +8,7 @@ import { map, jumpTo, drawViewerGrid, showViewer } from '../map/viewer';
 import { openOAD, applyVis, refreshToggles, renderAll } from '../oad/page';
 import { buildEditors } from '../oad/editors';
 import { drawElev, fpEditor } from './elevation';
+import { hmEditor, drawHM } from '../oad/hamap';
 import { vsEditor, VS_BANDS } from './coverage';
 
 const SLIDE_TYPES: Record<string, string> = { elev: 'Elevation analysis', los: 'LOS comms', wez: 'Threat WEZ' };
@@ -80,11 +81,13 @@ export function applySlide(): void {
   document.querySelectorAll<HTMLElement>('#side .sec[data-slide]').forEach(s => s.classList.toggle('show', s.dataset.slide === t));
   if (t === 'elev') fpEditor();
   if (t === 'los' || t === 'wez') vsEditor();
+  if (t === 'oad') hmEditor();
   if (t !== 'oad') {
     const s = document.querySelector<HTMLDetailsElement>(`#side .sec[data-slide="${t}"]`);
     if (s) { s.open = true; s.scrollIntoView({ block: 'start' }); }
   }
   drawElev();
+  drawHM();
 }
 
 export function initSlides(): void {

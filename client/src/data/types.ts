@@ -69,6 +69,23 @@ export interface CoveragePoint {
   rng?: number | string | null;
 }
 
+/** HA heat map on an OAD slide. Weights in the order comms, threat, sensor (0-10). */
+export interface HaMap {
+  on: boolean;
+  /** Opacity, percent. */
+  op: number;
+  w: [number, number, number];
+  /** Selected TRP ids. */
+  trps: string[];
+  cp: CoveragePoint[];
+  th: CoveragePoint[];
+  /** Sensor slant range, km. */
+  rng: number;
+  /** Aircraft altitude limits, ft AGL. */
+  lo: number;
+  hi: number;
+}
+
 export interface Band { alt: number; ref: 'AGL' | 'MSL'; col: string }
 
 export interface Slide {
@@ -83,6 +100,8 @@ export interface Slide {
   bands?: Band[];
   /** Legend position. */
   lg?: LatLon;
+  /** OAD slides: HA heat map. */
+  hm?: HaMap;
 }
 
 export interface DataBlock { oca: string; zoom: string; cntr: string; bingo: string; ver: string }

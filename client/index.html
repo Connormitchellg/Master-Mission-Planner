@@ -108,6 +108,20 @@
         <div class="f"><label>WPT grid digits</label><select id="pw"><option>4</option><option selected>6</option><option>8</option><option>10</option></select></div>
         <div class="f"><label>TGT grid digits</label><select id="pt"><option>4</option><option>6</option><option selected>8</option><option>10</option></select></div>
       </div></details>
+      <details class="sec" data-slide="oad"><summary>HA heat map</summary><div class="sb" id="hm">
+        <label class="tg"><input type="checkbox" id="hmon"> <span>Show on OAD</span></label>
+        <div class="f"><label>Opacity</label><input type="range" id="hmop" min="10" max="90" step="5"></div>
+        <div class="f"><label>Comms LOS</label><span style="display:flex;gap:8px;align-items:center"><input type="range" id="hmw0" min="0" max="10" step="1"><span id="hmw0v" style="width:22px;text-align:right"></span></span></div>
+        <div class="f"><label>Threat</label><span style="display:flex;gap:8px;align-items:center"><input type="range" id="hmw1" min="0" max="10" step="1"><span id="hmw1v" style="width:22px;text-align:right"></span></span></div>
+        <div class="f"><label>Sensor</label><span style="display:flex;gap:8px;align-items:center"><input type="range" id="hmw2" min="0" max="10" step="1"><span id="hmw2v" style="width:22px;text-align:right"></span></span></div>
+        <div class="f"><label>TRPs</label><div id="hmtrps"></div></div>
+        <div class="f"><label>Slant range km</label><input id="hmrng"></div>
+        <div class="f"><label>Min alt ft AGL</label><input id="hmlo"></div>
+        <div class="f"><label>Max alt ft AGL</label><input id="hmhi"></div>
+        <div class="btns"><button id="addhc">+ Place comm point</button><button id="addht">+ Place threat</button><button id="hmcopy">Copy from slides</button></div>
+        <div id="ed-hm"></div>
+        <div class="res" id="hmstat"></div>
+      </div></details>
       <details class="sec" data-slide="oad"><summary>Compass rose</summary><div class="sb">
         <div class="f"><label>Mag var</label><span class="mvbig" id="mvshow"></span></div>
         <label class="tg"><input type="checkbox" id="mvover"> <span>Override</span> <input id="mvval" style="width:90px" disabled></label>
@@ -137,6 +151,7 @@
       <div id="orot"><div id="omap"></div><svg id="ocont" viewBox="0 0 1000 750"></svg></div>
       <svg id="ogrid" viewBox="0 0 1000 750"></svg>
       <svg id="osua" viewBox="0 0 1000 750"></svg>
+      <svg id="ohm" viewBox="0 0 1000 750"></svg>
       <svg id="ovs" viewBox="0 0 1000 750"></svg>
       <svg id="opts" viewBox="0 0 1000 750"></svg>
       <div id="labels"></div>

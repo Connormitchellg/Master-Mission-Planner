@@ -7,8 +7,9 @@ import type { OverlayLine, OverlayPoint } from '../data/types';
 import { P, PW, PH, fc, mpx, magOf, pageAng } from './page';
 import { draft } from './overlayEditor';
 import { drawElev } from '../slides/elevation';
+import { drawHM } from './hamap';
 
-export const KN: Record<string, string> = { T: 'TRP', W: 'WPT', IP: 'IP', HA: 'HA', BP: 'BP', OP: 'OP', FP: 'firing point', LP: 'comm point', TH: 'threat' };
+export const KN: Record<string, string> = { T: 'TRP', W: 'WPT', IP: 'IP', HA: 'HA', BP: 'BP', OP: 'OP', FP: 'firing point', LP: 'comm point', TH: 'threat', HC: 'comm point', HT: 'threat' };
 /** These share the W numbers and live in the WPT table. */
 export const WK = ['W', 'IP', 'HA', 'BP', 'OP'];
 
@@ -163,4 +164,5 @@ export function drawPoints(): void {
   g.innerHTML = LNS().map(drawLine).join('') + [...PTS()].sort((a, b) => ord[a.kind] - ord[b.kind]).map(drawPt).join('') + '<g id="odraft"></g>';
   drawDraft();
   drawElev();
+  drawHM();
 }
