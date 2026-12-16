@@ -1,0 +1,143 @@
+/* Planner data model. One document holds every master mission, its missions and their slides. */
+import type { LatLon } from '../lib/mgrs';
+
+export type PointKind = 'T' | 'W' | 'IP' | 'HA' | 'BP' | 'OP';
+export type SlideType = 'oad' | 'elev' | 'los' | 'wez';
+export type LineStyle = 'solid' | 'dashed' | 'dotted';
+
+export interface Frame { c: LatLon; scale: number; w: number; h: number }
+
+export interface OverlayPoint {
+  id: string;
+  kind: PointKind;
+  num: string;
+  name: string;
+  lat: number;
+  lon: number;
+  /** ft MSL, or text while loading / after an error. */
+  elev: number | string | null;
+  /** Label offset, symbol units. */
+  lx?: number;
+  ly?: number;
+  /** IP: true arrow heading (null = toward target), reference TRP id, distance text. */
+  hdg?: number | null;
+  ref?: string;
+  dist?: string;
+  /** HA/BP: size km, FAH text, banner edge, corner altitudes TL TR BL BR. */
+  wk?: number;
+  hk?: number;
+  fah?: string;
+  ban?: 'top' | 'bottom';
+  a?: string[];
+}
+
+export interface OverlayLine {
+  id: string;
+  style: LineStyle;
+  name: string;
+  pts: LatLon[];
+  arrow: boolean;
+  lpos: 'start' | 'mid' | 'end';
+  box?: string;
+  bx?: number;
+  by?: number;
+}
+
+export interface FiringPoint {
+  id: string;
+  name: string;
+  lat: number;
+  lon: number;
+  tgt: string;
+  color?: string;
+  minagl: string;
+  alt: string;
+  /** Callout position. */
+  bll?: LatLon;
+}
+
+export interface CoveragePoint {
+  id: string;
+  name: string;
+  lat: number;
+  lon: number;
+  /** Height above ground, ft. */
+  ht: number;
+  sys?: string;
+  /** Threat range, km. */
+  rng?: number | string | null;
+}
+
+export interface Band { alt: number; ref: 'AGL' | 'MSL'; col: string }
+
+export interface Slide {
+  id: string;
+  type: SlideType;
+  name: string;
+  frame?: Frame;
+  /** Analysis slides: the OAD slide they sit on. */
+  base?: string | null;
+  fps?: FiringPoint[];
+  vp?: CoveragePoint[];
+  bands?: Band[];
+  /** Legend position. */
+  lg?: LatLon;
+}
+
+export interface DataBlock { oca: string; zoom: string; cntr: string; bingo: string; ver: string }
+
+/** Fields every master mission and mission carries. Inherited block fields are null when a mission uses the master's. */
+export interface Scope {
+  id: string;
+  name?: string;
+  comm: string[][] | null;
+  stack: string[][] | null;
+  tpl: string | null;
+  data: DataBlock | null;
+  points: OverlayPoint[];
+  lines: OverlayLine[];
+  els: Record<string, [number, number]>;
+  vis: Record<string, boolean>;
+  pw: number;
+  pt: number;
+  cint: number;
+  cidx: number;
+  mvOver: boolean;
+  mvVal: string;
+  bscale?: number;
+  sscale?: number;
+  obase: string;
+  tone?: Record<string, { bri: number; con: number }>;
+  slides: Slide[];
+  slide: string | null;
+  /** Legacy single frame (before every OAD became its own slide). */
+  frame?: Frame | null;
+  [k: string]: unknown;
+}
+
+export interface Master extends Scope { missions: Scope[] }
+
+export interface ViewState {
+  center?: LatLon;
+  zoom?: number;
+  scale?: number;
+  snap?: boolean;
+  fw?: number;
+  fh?: number;
+  fcen?: LatLon | null;
+  vbase?: string;
+  isrc?: string;
+  gkey?: string;
+  sua?: boolean;
+  map?: unknown;
+}
+
+export interface PlannerDoc {
+  masters: Master[];
+  /** Current master id. */
+  cm: string;
+  /** Current mission id, or 'master'. */
+  cur: string;
+  view?: ViewState | null;
+  mig5?: number;
+}
