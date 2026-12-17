@@ -6,7 +6,6 @@ import { D2R } from '../lib/mgrs';
 import { along } from '../map/grid';
 import { PW, PH, PS, OL, ON, elIds, fc, ROT } from './page';
 import { drawPoints } from './overlays';
-import { ER } from '../slides/elevation';
 import { VR } from '../slides/coverage';
 
 export interface Rect { x: number; y: number; w: number; h: number }
@@ -78,11 +77,11 @@ export function settle(skip?: string): void {
 
 export const ssShow = (): void => { $('sscale').value = String(Math.round((S.sscale || 1) * 100)); $('ssval').textContent = $('sscale').value + '%'; };
 
-/** Edge grid labels: slide inward to clear blocks and callouts. The compass does not push them. */
+/** Edge grid labels: slide inward to clear blocks and coverage legends. Elevation callouts and the compass do not push them. */
 export function relabel(): void {
   const box = $('labels');
   if (!S.vis.gridlabels || !OL.length) { box.innerHTML = ''; return; }
-  const obs: Rect[] = elIds.filter(k => ON(k) && k !== 'compass').map(k => R($('el-' + k))).concat(ER).concat(VR);
+  const obs: Rect[] = elIds.filter(k => ON(k) && k !== 'compass').map(k => R($('el-' + k))).concat(VR);
   const LW = 26, LH = 24, gap = 2, placed: Rect[] = [], out: string[] = [];
   for (const l of OL) {
     const lab = String(Math.floor(l.v / 1000) % 100).padStart(2, '0');

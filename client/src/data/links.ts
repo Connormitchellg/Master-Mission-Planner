@@ -3,7 +3,8 @@
    only its own analysis inputs (height). Placing or moving a point on a product writes the row. */
 import type { CoveragePoint, DataRow, Scope } from './types';
 import { mgrsStr, parseLoc } from '../lib/mgrs';
-import { THREATS } from '../analysis/threats';
+import { curThreats, presetGroup, type ThreatPreset } from '../analysis/threats';
+import { THREAT_TYPES } from './brief';
 
 export type LinkList = 'threats' | 'jtacs';
 
@@ -12,7 +13,16 @@ const rowsOf = (sc: Scope, L: LinkList): DataRow[] => {
   return sc.rows[L] || (sc.rows[L] = []);
 };
 
-const CATALOG = new Set([...THREATS.SAM, ...THREATS.ADA].map(t => t[0]));
+/** The threat library in use. */
+let threats: () => ThreatPreset = () => curThreats(null);
+export function useThreats(f: () => ThreatPreset): void { threats = f; }
+
+/** Data row type for a library group. */
+function typeOf(group: string): string | null {
+  const g = group.trim().toUpperCase();
+  if (g === 'ADA') return 'AAA';
+  return THREAT_TYPES.find(t => t.toUpperCase() === g) || null;
+}
 
 /** Data rows of a list that have a usable location. */
 export function placedRows(sc: Scope, L: LinkList): DataRow[] {
@@ -37,7 +47,7 @@ export function pull(sc: Scope, L: LinkList, vps: CoveragePoint[]): CoveragePoin
     const nm = label(r, L);
     if (nm) v.name = nm.toUpperCase();
     if (L === 'threats') {
-      v.sys = CATALOG.has(r.sys) ? r.sys : '';
+      v.sys = presetGroup(threats(), r.sys) != null ? r.sys : '';
       const n = parseFloat(r.rng);
       v.rng = isNaN(n) ? '' : n;
     }
@@ -56,7 +66,7 @@ export function push(sc: Scope, L: LinkList, vps: CoveragePoint[], uid: () => st
     if (L === 'threats') {
       r.sys = v.sys || v.name || '';
       if (v.rng !== '' && v.rng != null) r.rng = String(v.rng); else delete r.rng;
-      if (v.sys && !r.type) r.type = THREATS.SAM.some(t => t[0] === v.sys) ? 'SAM' : 'AAA';
+      if (v.sys && !r.type) { const g = presetGroup(threats(), v.sys), ty = g ? typeOf(g) : null; if (ty) r.type = ty; }
     } else r.cs = v.name || '';
   }
 }
