@@ -1,5 +1,5 @@
 /* Elevation analysis slide: firing points, line-of-sight launch altitude, profile callouts. */
-import { S, V, PTS, save, curSlide } from '../state';
+import { S, V, DB, PTS, save, curSlide } from '../state';
 import { $, esc, flash, tw, uid } from '../lib/dom';
 import { D2R, R2D, gridOf, parseLocNear, type LatLon } from '../lib/mgrs';
 import { brg, distNM, M2FT, pad3 } from '../lib/geo';
@@ -11,6 +11,7 @@ import { SK, trps } from '../oad/overlays';
 import { adding, draft, setMode, stopAdd } from '../oad/overlayEditor';
 import { relabel, type Rect } from '../oad/blocks';
 import { drawVS } from './coverage';
+import { fmEditor, initFireModes } from './fireModes';
 
 const FPC: Record<string, string> = { green: '#18a148', red: '#e3141b', orange: '#f2a100', blue: '#1f6fe0', purple: '#8e44ad', black: '#000' };
 
@@ -78,23 +79,37 @@ export function fpResult(fp: FiringPoint): FpResult {
   if (r.busy && !r.a) return { busy: true, t };
   if (r.err) return { err: r.err, t };
   const x = r.a!;
-  const n = shotNumbers(x, { minAgl: +fp.minagl || 0, altOverride: +fp.alt, targetElev: typeof t.elev === 'number' ? t.elev : null });
+  const n = shotNumbers(x, { minAgl: +fp.minagl || 0, altOverride: +fp.alt, targetElev: typeof t.elev === 'number' ? t.elev : null, modes: DB.fire });
   return { t, x, prelim: r.prelim, mhdg: pad3(magOf(brg([fp.lat, fp.lon], [t.lat, t.lon]))), ...n };
 }
 
-function boxLines(r: FpResult): string[] {
-  const L: string[] = [];
-  L.push(`${r.mhdg}° @ ${r.km!.toFixed(1)} KM${r.tof != null ? ` (${r.tof} sec TOF)` : ''}`);
-  L.push(`(${r.agl}’ AGL / ${r.msl}’ MSL) ${r.hat}’ HAT`);
-  if (r.hi != null) L.push(`LOAL-HI: ${r.hi}’ MSL`);
-  if (r.lo != null) L.push(`MOD LOAL-LO: ${r.lo}’ MSL`);
+/** Filler marker and note color. */
+export const FILLER = '#d0021b';
+type BoxLine = { t: string; gen?: boolean; note?: boolean };
+
+function boxLines(r: FpResult): BoxLine[] {
+  const L: BoxLine[] = [];
+  const mode = (n: string, m: { tof: number | null; cc: number | null; generic: boolean }) => {
+    const p = [m.tof != null ? `${m.tof} sec TOF` : '', m.cc != null ? `CC ${m.cc}’ MSL` : ''].filter(Boolean).join(' / ');
+    L.push({ t: `${n}: ${p || 'out of range'}`, gen: m.generic && !!p });
+  };
+  L.push({ t: `${r.mhdg}° @ ${r.km!.toFixed(1)} KM` });
+  L.push({ t: `(${r.agl}’ AGL / ${r.msl}’ MSL) ${r.hat}’ HAT` });
+  mode('HIGH', r.hi!);
+  if (r.lo) {
+    const a = r.lo.at;
+    if (a) L.push({ t: `LOW @ ${a.km.toFixed(1)} KM: (${a.agl}’ AGL / ${a.msl}’ MSL) ${a.hat}’ HAT` });
+    mode('LOW', r.lo);
+  }
+  if (L.some(l => l.gen)) L.push({ t: '* Filler data', note: true });
   return L;
 }
+const lineText = (l: BoxLine) => l.t + (l.gen ? '*' : '');
 
 /** JMPS-style terrain profile: gray field, black terrain, teal 1000 ft lines, white line of sight, points 1 and 2. */
 function profSvg(r: FpResult, W: number, H: number): string {
   const x = r.x!, P2 = x.prof, ys = P2.map(p => p[1]);
-  const lo = Math.min(...ys), hi = Math.max(...ys, r.msl!, x.tz);
+  const lo = Math.min(...ys), hi = Math.max(...ys, r.msl!, x.tz, r.lo && r.lo.at ? r.lo.at.msl : -1e9);
   const span = Math.max(1200, hi - lo), y0 = Math.max(-1000, lo - span * .45), y1 = hi + span * .3, X0 = 7, X1 = W - 9;
   const X = (d: number) => X0 + (X1 - X0) * d / x.D, Y = (v: number) => H - (v - y0) / (y1 - y0) * H;
   let s = `<rect width="${W}" height="${H}" fill="#c0c0c0"/>`;
@@ -116,6 +131,11 @@ function profSvg(r: FpResult, W: number, H: number): string {
   s += `<path d="${d}" fill="#000"/>`;
   const ya = Y(r.msl!), yb = Y(x.tz);
   s += `<line x1="${X0}" y1="${ya}" x2="${X1}" y2="${yb}" stroke="#fff" stroke-width="1.3"/>`;
+  const at = r.lo && r.lo.at;
+  if (at) {
+    const xl = X(at.d), yl = Y(at.msl);
+    s += `<line x1="${xl}" y1="${yl}" x2="${X1}" y2="${yb}" stroke="#fff" stroke-width="1" stroke-dasharray="3 2"/><circle cx="${xl}" cy="${yl}" r="3.5" fill="#fff" stroke="#000" stroke-width="1"/>`;
+  }
   s += `<circle cx="${X0}" cy="${ya}" r="5.5" fill="#1424e8" stroke="#000" stroke-width=".8"/><text x="${X0}" y="${ya + 2.6}" text-anchor="middle" font-size="7.5" font-weight="700" font-family="Arial" fill="#fff">1</text>`;
   s += `<circle cx="${X1}" cy="${yb}" r="5.5" fill="#fff" stroke="#000" stroke-width="1"/><text x="${X1}" y="${yb + 2.6}" text-anchor="middle" font-size="7.5" font-weight="700" font-family="Arial" fill="#000">2</text>`;
   return s;
@@ -139,6 +159,8 @@ export function drawElev(): void {
     if (r.t) {
       const [tx, ty] = P(r.t.lat, r.t.lon), an = Math.atan2(ty - fy, tx - fx), c = Math.cos(an), sn = Math.sin(an), ex = tx - c * 7 * K, ey = ty - sn * 7 * K;
       shots += `<line x1="${fx}" y1="${fy}" x2="${ex - c * 10 * K}" y2="${ey - sn * 10 * K}" stroke="#ff3d1f" stroke-width="${3.4 * K}"/><g transform="translate(${ex} ${ey}) rotate(${an * R2D}) scale(${K})"><path d="M2 0L-13 7L-13 -7Z" fill="#ff3d1f"/></g>`;
+      const at = r.lo && r.lo.at && r.x ? r.lo.at : null;
+      if (at) { const f = at.d / r.x!.D, lx = fx + (tx - fx) * f, ly = fy + (ty - fy) * f; shots += `<circle cx="${lx}" cy="${ly}" r="${4.5 * K}" fill="#fff" stroke="#000" stroke-width="${1.2 * K}"/>`; }
       tips += `<circle class="tip" data-act="fprepick" data-id="${fp.id}" cx="${ex - c * 5 * K}" cy="${ey - sn * 5 * K}" r="${11 * K}" fill="#fff" fill-opacity=".01"><title>Select TRP</title></circle>`;
       if (r.km) {
         let a = an * R2D;
@@ -150,7 +172,8 @@ export function drawElev(): void {
     }
     shots += `<circle class="hit" data-act="fpmove" data-id="${fp.id}" cx="${fx}" cy="${fy}" r="${9 * K}" fill="#ff3d1f" fill-opacity="${s ? .35 : .01}" ${s ? `stroke="#3fa7ff" stroke-width="1.5" stroke-dasharray="3 2"` : ''}/>`;
     /* callout: profile on top, text box below */
-    const W = 210, H = 100, lines = r.x ? boxLines(r) : [r.busy ? 'Computing line of sight…' : (r.err || '')], th = 8 + 15 + lines.length * 14, bh = H + th + 4;
+    const lines: BoxLine[] = r.x ? boxLines(r) : [{ t: r.busy ? 'Computing line of sight…' : (r.err || '') }];
+    const W = Math.max(210, Math.ceil(Math.max(...lines.map(l => tw(lineText(l), '400 11px Arial'))) + 16)), H = 100, th = 8 + 15 + lines.length * 14, bh = H + th + 4;
     let bx: number | null = null, by: number | null = null;
     if (fp.bll) [bx, by] = P(fp.bll[0], fp.bll[1]);
     if (bx == null || by == null) { bx = fx - W * K / 2 + (fx < PW / 2 ? -60 : 60) * K; by = fy < PH / 2 ? fy + 26 * K : fy - bh * K - 26 * K; }
@@ -162,18 +185,23 @@ export function drawElev(): void {
     b += `<rect x="0" y="${H + 4}" width="${W}" height="${th}" fill="#fff" stroke="${col}" stroke-width="3"/>`;
     const ty0 = H + 4 + 16;
     b += `<text x="7" y="${ty0}" font-family="Arial" font-weight="700" font-size="11.5" text-decoration="underline">${esc(fp.name)}</text>`;
-    lines.forEach((t, i) => { b += `<text x="7" y="${ty0 + 15 + i * 14}" font-family="Arial" font-size="11">${esc(t)}</text>`; });
+    lines.forEach((l, i) => {
+      const y = ty0 + 15 + i * 14;
+      b += l.note ? `<text x="7" y="${y}" font-family="Arial" font-size="11" fill="${FILLER}">${esc(l.t)}</text>`
+        : `<text x="7" y="${y}" font-family="Arial" font-size="11">${esc(l.t)}${l.gen ? `<tspan fill="${FILLER}">*</tspan>` : ''}</text>`;
+    });
     boxes += `<g class="hit" data-act="fpbox" data-id="${fp.id}" transform="translate(${bx} ${by}) scale(${K})">${b}</g>`;
   }
   g.innerHTML = shots + boxes + tips;
   if (JSON.stringify(ER) !== prevER) relabel();
 }
 
-const resText = (r: FpResult) => r.x ? `Lowest LOS altitude: ${r.losMin}’ MSL\n${boxLines(r).join('\n')}${r.prelim ? '\nRefining…' : ''}` : (r.busy ? 'Computing…' : r.err || '');
+const resText = (r: FpResult) => r.x ? `Lowest LOS altitude: ${r.losMin}’ MSL\n${boxLines(r).map(lineText).join('\n')}${r.prelim ? '\nRefining…' : ''}` : (r.busy ? 'Computing…' : r.err || '');
 
 export function fpEditor(): void {
   const fps = fpsOf();
   if (!fps) { $('ed-fp').innerHTML = ''; return; }
+  if (!$('ed-fm').contains(document.activeElement)) fmEditor();
   $('ct-fp').textContent = fps.length ? String(fps.length) : '';
   const box = $('ed-fp');
   if (box.contains(document.activeElement) && box.querySelectorAll('[data-fid]').length === fps.length) {
@@ -219,6 +247,7 @@ function startPick(fp: FiringPoint): void {
 function stopPick(): void { pickFor = null; if (!adding) $('page').classList.remove('adding'); $('pickmsg').style.display = 'none'; }
 
 export function initElevation(): void {
+  initFireModes(() => { drawElev(); fpEditor(); });
   $('ed-fp').addEventListener('change', e => {
     const t = e.target as HTMLInputElement, fp = fpOf(t);
     if (!fp) return;

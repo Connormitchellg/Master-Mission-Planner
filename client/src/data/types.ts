@@ -1,5 +1,6 @@
 /* Planner data model. One document holds every master mission, its missions and their slides. */
 import type { LatLon } from '../lib/mgrs';
+import type { FireModes } from '../analysis/firemodes';
 
 export type PointKind = 'T' | 'W' | 'IP' | 'HA' | 'BP' | 'OP';
 export type SlideType = 'oad' | 'elev' | 'los' | 'wez' | 'slap';
@@ -182,4 +183,6 @@ export interface PlannerDoc {
   mig5?: number;
   /** Sample info-block values cleared. */
   mig6?: number;
+  /** Fire mode tables for the elevation analysis; null mode = generic. */
+  fire?: FireModes | null;
 }
