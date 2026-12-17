@@ -20,10 +20,9 @@ export interface OverlayPoint {
   /** Label offset, symbol units. */
   lx?: number;
   ly?: number;
-  /** IP: true arrow heading (null = toward target), reference TRP id, distance text. */
+  /** IP: true arrow heading (null = toward target), reference TRP id. */
   hdg?: number | null;
   ref?: string;
-  dist?: string;
   /** HA/BP: size km, FAH text, banner edge, corner altitudes TL TR BL BR. */
   wk?: number;
   hk?: number;

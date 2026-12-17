@@ -4,7 +4,8 @@ import { $, esc, tw } from '../lib/dom';
 import { D2R, R2D } from '../lib/mgrs';
 import { brg, distNM, pad3 } from '../lib/geo';
 import type { OverlayLine, OverlayPoint } from '../data/types';
-import { P, PW, PH, fc, mpx, magOf, pageAng } from './page';
+import { P, LL, PW, PH, fc, mpx, magOf, pageAng } from './page';
+import { edgeExit } from '../analysis/offmap';
 import { draft } from './overlayEditor';
 import { drawElev } from '../slides/elevation';
 import { drawHM } from './hamap';
@@ -29,10 +30,12 @@ export function ipHdg(p: OverlayPoint): number {
   const t = refTgt(p);
   return t ? brg([p.lat, p.lon], [t.lat, t.lon]) : 0;
 }
-export function ipDist(p: OverlayPoint): string {
-  if (p.dist) return p.dist;
-  const t = refTgt(p);
-  return t ? distNM([p.lat, p.lon], [t.lat, t.lon]).toFixed(1) : '';
+/** Off-map IP callout: magnetic bearing from the OAD center and NM beyond the page edge. Null when on the page. */
+export function ipOff(p: OverlayPoint): { brg: number; nm: number } | null {
+  const [x, y] = P(p.lat, p.lon), e = edgeExit(x, y, PW, PH);
+  if (!e) return null;
+  const c = LL(PW / 2, PH / 2);
+  return { brg: magOf(brg(c, [p.lat, p.lon])), nm: distNM(LL(e[0], e[1]), [p.lat, p.lon]) };
 }
 
 export function lblBox(cx: number, top: number, lines: string[], font: string, act: string, id: string): string {
@@ -69,12 +72,12 @@ function drawPt(p: OverlayPoint): string {
     x = Math.max(m, Math.min(PW - m, x)); y = Math.max(m, Math.min(PH - m, y));
     const t = ipHdg(p), a = pageAng(t) * D2R, ux = Math.sin(a), uy = -Math.cos(a), r = 8, L = 22;
     const x1 = ux * (r + 3), y1 = uy * (r + 3), x2 = ux * (r + L), y2 = uy * (r + L), hx = x2 - ux * 10, hy = y2 - uy * 10, px_ = -uy * 4.5, py_ = ux * 4.5;
-    const dd = ipDist(p), l2 = pad3(magOf(t)) + '/' + (dd ? ' ' + dd + (/[a-z]/i.test(dd) ? '' : 'NM') : '');
+    const off = ipOff(p), lines = off ? [p.name, pad3(off.brg) + '/ ' + off.nm.toFixed(1) + 'NM'] : [p.name];
     return TS(x, y, K, `<circle class="hit" data-act="move" data-id="${id}" r="${r}" fill="#fff" fill-opacity=".01" stroke="#000" stroke-width="3.6" stroke-dasharray="4.6 3.8"/>`
       + `<line x1="${x1}" y1="${y1}" x2="${hx}" y2="${hy}" stroke="#000" stroke-width="2.6"/><path d="M${x2} ${y2}L${hx + px_} ${hy + py_}L${hx - px_} ${hy - py_}Z" fill="#000"/>`
       + `<line class="rot" data-act="rot" data-id="${id}" x1="${ux * (r + 8)}" y1="${uy * (r + 8)}" x2="${x2 + ux * 4}" y2="${y2 + uy * 4}" stroke="#000" stroke-opacity="0" stroke-width="14"/>`
       + (s ? `<circle cx="${x2}" cy="${y2}" r="5" fill="#3fa7ff" pointer-events="none"/><circle r="14" fill="none" stroke="#3fa7ff" stroke-width="1.5" stroke-dasharray="3 2"/>` : '')
-      + lblBox(lx, -r - 34 + ly, [p.name, l2], F_IP, 'lbl', id));
+      + lblBox(lx, -r - 34 + ly, lines, F_IP, 'lbl', id));
   }
   /* HA / BP: thick box (true ground size), black name banner on an edge, corner altitude boxes, W# at bottom right */
   const w = p.wk! * 1000 / mpx(), h = p.hk! * 1000 / mpx(), x0 = x - w / 2, y0 = y - h / 2, x1 = x + w / 2, y1 = y + h / 2;
