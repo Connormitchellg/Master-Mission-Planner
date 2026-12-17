@@ -2,7 +2,7 @@
 import type PptxGenJS from 'pptxgenjs';
 import type { Seg } from '../analysis/svgpath';
 import { segBounds } from '../analysis/svgpath';
-import type { Node, PageCapture, Stroke, Fill, TextBlock } from './ir';
+import type { Node, Stroke, Fill, TextBlock } from './ir';
 
 export const SW = 10, SH = 7.5;
 type Slide = PptxGenJS.Slide;
@@ -21,12 +21,13 @@ function textProps(t: TextBlock, k: Scale) {
       text: r.text,
       options: {
         color: r.color, fontSize: Math.max(1, Math.round(r.size * k.pt * 10) / 10), bold: r.bold, italic: r.italic, underline: r.underline ? { style: 'sng' } : undefined, fontFace: r.font || 'Arial', align: p.align,
+        highlight: r.highlight, bullet: p.bullet ? true : undefined, paraSpaceAfter: p.after ? Math.round(p.after * k.pt * 10) / 10 : undefined,
         breakLine: ri === p.runs.length - 1 && pi < t.paras.length - 1,
       },
     }));
   });
   const [l, tp, rt, b] = t.inset.map(v => Math.max(0, v * k.pt));
-  return { runs, opts: { margin: [l, rt, b, tp] as [number, number, number, number], valign: t.valign, lineSpacing: t.pitch ? Math.round(t.pitch * k.pt * 10) / 10 : undefined, wrap: false, fit: 'none' as const } };
+  return { runs, opts: { margin: [l, rt, b, tp] as [number, number, number, number], valign: t.valign, lineSpacing: t.pitch ? Math.round(t.pitch * k.pt * 10) / 10 : undefined, wrap: !!t.wrap, fit: 'none' as const } };
 }
 
 function pathPoints(segs: Seg[], x0: number, y0: number, k: Scale) {
@@ -68,7 +69,7 @@ function addNode(pres: PptxGenJS, s: Slide, n: Node, k: Scale): void {
   const rows = n.rows.map(r => r.map(c => ({
     text: c.text,
     options: {
-      colspan: c.span > 1 ? c.span : undefined, fill: c.fill ? { color: c.fill } : undefined, color: c.color, bold: c.bold, align: c.align, valign: 'middle' as const,
+      colspan: c.span > 1 ? c.span : undefined, fill: c.fill ? { color: c.fill } : undefined, color: c.color, bold: c.bold, align: c.align, valign: (c.valign || 'middle') as 'top' | 'middle',
       fontSize: Math.round(c.size * k.pt * 10) / 10, fontFace: 'Arial', margin: [0, 0.03, 0, 0.03] as [number, number, number, number],
       border: c.border ? { type: 'solid' as const, pt: Math.max(0.25, c.border.width * k.pt), color: c.border.color } : { type: 'none' as const },
     },
@@ -76,70 +77,14 @@ function addNode(pres: PptxGenJS, s: Slide, n: Node, k: Scale): void {
   s.addTable(rows, { x: n.x * k.i, y: n.y * k.i, colW: n.colW.map(v => v * k.i), rowH: n.rowH.map(v => v * k.i), objectName: n.name } as any);
 }
 
-/** Adds a captured page as a full-bleed slide. */
-export function addCaptured(pres: PptxGenJS, cap: PageCapture, name: string, notes?: string): void {
-  const s = pres.addSlide({ masterName: 'PRODUCT' });
-  const i = SW / cap.w, k: Scale = { i, pt: i * 72 };
-  for (const n of cap.nodes) addNode(pres, s, n, k);
+/** Adds one page of shapes as a slide. */
+export function addPage(pres: PptxGenJS, nodes: Node[], w: number, notes?: string): void {
+  const s = pres.addSlide({ masterName: 'BLANK' });
+  const i = SW / w, k: Scale = { i, pt: i * 72 };
+  for (const n of nodes) addNode(pres, s, n, k);
   if (notes) s.addNotes(notes);
-  void name;
 }
 
-/** Slide layouts: titled content, full-bleed product, cover, section divider. */
 export function defineLayouts(pres: PptxGenJS): void {
-  pres.defineSlideMaster({
-    title: 'TITLED', background: { color: 'FFFFFF' },
-    objects: [
-      { rect: { x: 0, y: 0.9, w: SW, h: 0.14, fill: { color: '000000' } } },
-      { placeholder: { options: { name: 'title', type: 'title', x: 0.5, y: 0.15, w: 9, h: 0.7, fontFace: 'Arial', fontSize: 26, bold: true, color: '000000', align: 'center', valign: 'middle' }, text: '' } },
-      { placeholder: { options: { name: 'body', type: 'body', x: 0.5, y: 1.3, w: 9, h: 5.8, fontFace: 'Arial', fontSize: 14, color: '000000', valign: 'top' }, text: '' } },
-    ],
-    slideNumber: { x: 9.3, y: 7.1, w: 0.5, h: 0.3, fontFace: 'Arial', fontSize: 9, color: '595959', align: 'right' },
-  });
-  pres.defineSlideMaster({ title: 'PRODUCT', background: { color: 'FFFFFF' }, objects: [] });
-  pres.defineSlideMaster({
-    title: 'COVER', background: { color: 'FFFFFF' },
-    objects: [
-      { placeholder: { options: { name: 'title', type: 'title', x: 0.5, y: 2.3, w: 9, h: 1.2, fontFace: 'Arial', fontSize: 32, bold: true, color: '000000', align: 'center', valign: 'middle' }, text: '' } },
-      { placeholder: { options: { name: 'body', type: 'body', x: 1, y: 3.6, w: 8, h: 2.6, fontFace: 'Arial', fontSize: 18, bold: true, color: '000000', align: 'center', valign: 'top' }, text: '' } },
-    ],
-  });
-  pres.defineSlideMaster({
-    title: 'DIVIDER', background: { color: '000000' },
-    objects: [{ placeholder: { options: { name: 'title', type: 'title', x: 0.5, y: 3.1, w: 9, h: 1.3, fontFace: 'Arial', fontSize: 30, bold: true, color: 'FF0000', align: 'center', valign: 'middle' }, text: '' } }],
-  });
-}
-
-export interface TableSpec { head: string[]; rows: string[][]; colW?: number[]; y?: number }
-
-/** A titled slide with optional label lines and a native table. */
-export function addTitled(pres: PptxGenJS, title: string, opt: { labels?: string[]; table?: TableSpec; body?: string[] } = {}): Slide {
-  const s = pres.addSlide({ masterName: 'TITLED' });
-  s.addText(title, { placeholder: 'title' });
-  if (opt.body && opt.body.length) s.addText(opt.body.map((t, i) => ({ text: t, options: { bullet: true, breakLine: i < opt.body!.length - 1 } })), { placeholder: 'body' });
-  if (opt.labels && opt.labels.length) {
-    s.addText(opt.labels.map((t, i) => ({ text: t, options: { bold: true, underline: { style: 'sng' as const }, breakLine: i < opt.labels!.length - 1, paraSpaceAfter: 60 } })),
-      { x: 0.5, y: 1.3, w: 9, h: 5.8, fontFace: 'Arial', fontSize: 16, color: '000000', valign: 'top', isTextBox: true, objectName: 'Fields' });
-  }
-  if (opt.table) {
-    const t = opt.table, n = t.head.length, colW = t.colW || Array(n).fill(9 / n);
-    const head = t.head.map(h => ({ text: h, options: { bold: true, color: 'FFFFFF', fill: { color: '000000' }, align: 'center' as const } }));
-    const body = (t.rows.length ? t.rows : [Array(n).fill('')]).map(r => r.map(v => ({ text: v, options: { align: 'center' as const } })));
-    s.addTable([head, ...body], {
-      x: 0.5, y: t.y ?? 1.4, w: colW.reduce((a, b) => a + b, 0), colW, fontFace: 'Arial', fontSize: 11, color: '000000', valign: 'middle',
-      border: { type: 'solid', pt: 0.75, color: '000000' }, rowH: 0.35, objectName: 'Table',
-    } as any);
-  }
-  return s;
-}
-
-export function addCover(pres: PptxGenJS, title: string, lines: string[]): void {
-  const s = pres.addSlide({ masterName: 'COVER' });
-  s.addText(title, { placeholder: 'title' });
-  s.addText(lines.filter(Boolean).map((t, i, a) => ({ text: t, options: { breakLine: i < a.length - 1 } })), { placeholder: 'body' });
-}
-
-export function addDivider(pres: PptxGenJS, title: string): void {
-  const s = pres.addSlide({ masterName: 'DIVIDER' });
-  s.addText(title, { placeholder: 'title' });
+  pres.defineSlideMaster({ title: 'BLANK', background: { color: 'FFFFFF' }, objects: [] });
 }
