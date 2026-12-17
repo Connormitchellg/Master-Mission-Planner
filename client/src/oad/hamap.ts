@@ -6,12 +6,13 @@ import { gridOf, parseLocNear } from '../lib/mgrs';
 import { FT } from '../lib/geo';
 import { minVisAlt, buffered, haMeasure, haScore, haCellAt, haColor, type HaCell, type HaMeasure, type HaInput } from '../analysis/hamap';
 import { THREATS, thRange } from '../analysis/threats';
-import type { CoveragePoint, HaMap, OverlayPoint, Slide } from '../data/types';
+import type { CoveragePoint, HaMap, OverlayPoint, Scope, Slide } from '../data/types';
 import { P, LL, PW, PH, ROT, fc, mpx, pagePt } from './page';
 import { SK, trps } from './overlays';
 import { terrainGrid, type TerrainGrid } from './tgrid';
 import { adding, draft, setMode, stopAdd } from './overlayEditor';
-import { missile } from '../slides/coverage';
+import { missile, fromDataHtml, fromDataPick } from '../slides/coverage';
+import { push, pull } from '../data/links';
 
 export const HM_ADD: Record<'HC' | 'HT', string> = { HC: '+ Place comm point', HT: '+ Place threat' };
 
@@ -187,9 +188,19 @@ export function addHmPoint(k: 'HC' | 'HT', lat: number, lon: number): void {
   const h = hmOf(sl);
   const v: CoveragePoint = k === 'HT' ? { id: uid(), lat, lon, sys: '', name: 'THREAT', rng: '', ht: 10 } : { id: uid(), lat, lon, name: 'JTAC', ht: 6 };
   (k === 'HT' ? h.th : h.cp).push(v);
+  linkHm(h);
   h.on = true;
   V.sel = v.id;
   save(); hmEditor(); drawHM();
+}
+
+const linkHm = (h: HaMap) => { push(S as unknown as Scope, 'threats', h.th, uid); push(S as unknown as Scope, 'jtacs', h.cp, uid); };
+/** Reads the heat map's points from their Data rows. */
+export function pullHm(sl: Slide): void {
+  if (!sl.hm) return;
+  sl.hm.th = pull(S as unknown as Scope, 'threats', sl.hm.th);
+  sl.hm.cp = pull(S as unknown as Scope, 'jtacs', sl.hm.cp);
+  if ([...sl.hm.th, ...sl.hm.cp].some(v => !v.ref)) { linkHm(sl.hm); save(); }
 }
 
 export function hmEditor(): void {
@@ -209,7 +220,7 @@ export function hmEditor(): void {
     ${th ? `<div class="r"><span class="lb">System</span><select data-v="sys" style="flex:1">${thOpts(v)}</select></div>` : ''}
     <div class="r"><span class="lb">Grid</span><input class="mono" data-v="grid" value="${gridOf(v.lat, v.lon)}" style="flex:1"></div>
     <div class="r">${th ? `<span class="lb">Range km</span><input data-v="rng" value="${esc(v.rng)}" style="width:52px">` : ''}<span class="lb">Ht ft AGL</span><input data-v="ht" value="${esc(v.ht)}" style="width:44px"></div></div>`;
-  $('ed-hm').innerHTML = h.cp.map(v => card(v, false)).join('') + h.th.map(v => card(v, true)).join('');
+  $('ed-hm').innerHTML = fromDataHtml(['threats', 'jtacs'], [...h.cp, ...h.th]) + h.cp.map(v => card(v, false)).join('') + h.th.map(v => card(v, true)).join('');
   hmStat();
 }
 
@@ -236,25 +247,16 @@ export function initHM(): void {
     const t = e.target as HTMLInputElement, id = t.dataset.trp;
     if (id) upd(h => { h.trps = h.trps.filter(x => x !== id); if (t.checked) h.trps.push(id); });
   };
-  $('hmcopy').onclick = () => {
-    const sl = hmSlide();
-    if (!sl) return;
-    const h = hmOf(sl), src = (S.slides as Slide[]).filter(s => s.base === sl.id && (s.type === 'los' || s.type === 'wez'));
-    let n = 0;
-    for (const s of src) for (const v of s.vp || []) {
-      const dst = s.type === 'wez' ? h.th : h.cp;
-      if (dst.some(q => Math.abs(q.lat - v.lat) < 1e-7 && Math.abs(q.lon - v.lon) < 1e-7)) continue;
-      dst.push({ ...v, id: uid() }); n++;
-    }
-    if (!n) { flash('No new points on LOS comms or Threat WEZ slides of this OAD.'); return; }
-    h.on = true;
-    save(); hmEditor(); drawHM();
-  };
   (['HC', 'HT'] as const).forEach(k => {
     $('add' + k.toLowerCase()).onclick = () => { if (adding && adding.kind === k) { setMode(null); return; } if (draft) stopAdd(); setMode({ kind: k }); };
   });
   $('ed-hm').addEventListener('change', e => {
-    const el = e.target as HTMLInputElement, v = hpOf(el);
+    const el = e.target as HTMLInputElement, v = hpOf(el), sl = hmSlide();
+    if (el.dataset.from && sl) {
+      const p = fromDataPick(el.value), h = hmOf(sl);
+      if (p) { (p.L === 'threats' ? h.th : h.cp).push(p.v); h.on = true; V.sel = p.v.id; }
+      save(); hmEditor(); drawHM(); return;
+    }
     if (!v) return;
     const k = el.dataset.v, x = el.value.trim();
     if (k === 'grid') {
@@ -265,6 +267,7 @@ export function initHM(): void {
     else if (k === 'rng') { const n = parseFloat(x); v.rng = isNaN(n) ? '' : n; }
     else if (k === 'ht') { const n = parseFloat(x); v.ht = isNaN(n) ? 0 : n; }
     else if (k === 'name') v.name = x.toUpperCase();
+    linkHm(hmOf(sl!));
     save(); hmEditor(); drawHM();
   });
   $('ed-hm').addEventListener('click', e => {
@@ -301,6 +304,8 @@ export function initHM(): void {
     if (!drag) return;
     V.sel = drag.v.id;
     drag = null;
+    const sl = hmSlide();
+    if (sl) linkHm(hmOf(sl));
     save(); hmEditor(); drawHM();
   });
 }

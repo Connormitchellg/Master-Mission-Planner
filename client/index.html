@@ -6,8 +6,8 @@
 <title>Master Mission Planner</title>
 </head>
 <body>
-<body>
 <div id="banner"></div><div id="msg"></div>
+<div id="top"><button id="thome">&#8962; Home</button><span id="tcrumb"></span><nav id="ttabs"><button data-tab="map">Map</button><button data-tab="data">Data</button><button data-tab="products">Products</button><button data-tab="brief">Brief</button></nav></div>
 
 <!-- ================= START ================= -->
 <div id="start" class="view act"><div class="sp">
@@ -23,7 +23,11 @@
     <div class="row" style="margin-top:10px"><input id="snewname" placeholder="New mission name"><button class="pri" id="snew">Create new mission</button></div>
   </div>
   <div class="pane">
-    <label>Data</label>
+    <label>Local points</label>
+    <div class="row"><button id="slocal">Open library</button></div>
+  </div>
+  <div class="pane">
+    <label>Backup</label>
     <div class="row"><button id="dimport">Import</button><button id="dexport">Export</button><input type="file" id="dfile" accept=".json,application/json" hidden></div>
   </div>
 </div></div>
@@ -31,14 +35,13 @@
 <!-- ================= VIEWER ================= -->
 <div id="viewer" class="view">
   <div id="bar">
-    <b>Mission Planner</b>
     <input id="q" placeholder="MGRS or lat, lon" title="Search">
     <button id="go">Go</button>
     <label>Base <select id="vbase"><option value="img">Imagery: Esri</option><option value="clarity">Imagery: Esri Clarity</option><option value="google">Imagery: Google</option><option value="topo">Topo</option></select></label><span id="gkeybox" style="display:none;gap:4px;align-items:center"><input id="gkey" placeholder="Google Maps API key" style="width:200px"><button id="gkeyset">Use key</button></span>
     <label><input type="checkbox" id="snap" checked> Snap 1 km</label>
     <label><input type="checkbox" id="showframe" checked> Frame</label><label><input type="checkbox" id="showfp" checked> OADs</label><label title="Restricted areas"><input type="checkbox" id="sua"> Restricted areas</label>
     <button id="vlbtn">Layers</button>
-    <button class="pri" id="build">Build OAD from frame</button><span id="vscope"></span><button id="vmopen" title="Slides">Open slides</button><button id="vdata" title="Mission data">Data</button><button id="vhome" title="Home">Home</button>
+    <button class="pri" id="build">Build OAD from frame</button>
   </div>
   <div id="vlayers"></div>
   <div id="map"></div>
@@ -48,19 +51,16 @@
 
 <!-- ================= DATA ================= -->
 <div id="data" class="view">
-  <div id="dbar"><button id="dback">&larr; Back</button><b>Mission data</b><span id="dscope"></span><span class="grow"></span><span id="dio"></span></div>
+  <div id="dbar"><b id="dtitle">Mission data</b><span class="grow"></span><span id="dio"></span></div>
   <nav id="dnav"></nav>
   <div id="dmain"></div>
 </div>
 
 <!-- ================= OAD ================= -->
 <div id="oad" class="view">
+  <div id="plist"><div id="stabs"></div><div class="addw"><button id="sadd">+ New product</button><div id="saddmenu"><div id="saddmain"><button data-st="oadnew">OAD</button><button data-st="elev">Elevation analysis</button><button data-st="los">LOS comms</button><button data-st="wez">Threat WEZ</button><button data-st="slap">SLAP</button></div><div id="saddpick" style="display:none"></div></div></div></div>
   <div id="side">
-    <div id="sidehead"><button id="back">&larr; Map</button><b>OAD data</b><button id="odata" title="Mission data">Data</button><button id="collapse" title="Hide panel">&laquo;</button></div>
-    <div id="mbar">
-      <div class="mrow"><button id="home" title="Home">&#8962; Home</button><div id="scopename"></div></div>
-      <div id="mnote" class="note"></div>
-    </div>
+    <div id="sidehead"><b id="sidettl"></b><button id="collapse" title="Hide panel">&raquo;</button></div>
     <div id="sidebody">
 
       <details class="sec" data-slide="oad" open><summary>Map and frame</summary><div class="sb">
@@ -76,20 +76,6 @@
       </div></details>
 
       <details class="sec" data-slide="oad" open><summary>Show on OAD</summary><div class="sb" id="toggles"></div></details>
-
-      <details class="sec" data-slide="oad"><summary>Comm card <span class="ct" id="ct-comm"></span></summary><div class="sb">
-        <p class="note" id="bs-comm" style="margin:0 0 6px"></p><table class="grid-ed" id="ed-comm"></table>
-        <div class="btns"><button data-add="comm">+ Add row</button></div>
-      </div></details>
-
-      <details class="sec" data-slide="oad"><summary>Altitude stack <span class="ct" id="ct-stack"></span></summary><div class="sb">
-        <p class="note" id="bs-stack" style="margin:0 0 6px"></p><table class="grid-ed" id="ed-stack"></table>
-        <div class="btns"><button data-add="stack">+ Add row</button></div>
-      </div></details>
-
-      <details class="sec" data-slide="oad"><summary>TPL</summary><div class="sb">
-        <p class="note" id="bs-tpl" style="margin:0 0 6px"></p><textarea id="ed-tpl"></textarea>
-      </div></details>
 
       <details class="sec" open data-slide="elev"><summary>Firing points <span class="ct" id="ct-fp"></span></summary><div class="sb">
         <div class="f"><label>On OAD</label><select id="elevbase"></select></div>
@@ -141,7 +127,7 @@
         <div class="f"><label>Slant range km</label><input id="hmrng"></div>
         <div class="f"><label>Min alt ft AGL</label><input id="hmlo"></div>
         <div class="f"><label>Max alt ft AGL</label><input id="hmhi"></div>
-        <div class="btns"><button id="addhc">+ Place comm point</button><button id="addht">+ Place threat</button><button id="hmcopy">Copy from slides</button></div>
+        <div class="btns"><button id="addhc">+ Place comm point</button><button id="addht">+ Place threat</button></div>
         <div id="ed-hm"></div>
         <div class="res" id="hmstat"></div>
       </div></details>
@@ -151,10 +137,8 @@
       </div></details>
 
       <details class="sec" data-slide="oad"><summary>Data block</summary><div class="sb">
-        <p class="note" id="bs-data" style="margin:0 0 6px"></p><div class="f"><label>OCA (ft)</label><input id="d-oca"></div>
         <div class="f"><label>Zoom %</label><input id="d-zoom"></div>
         <div class="f"><label>Contour interval</label><input id="d-cntr"></div>
-        <div class="f"><label>BINGO (lb)</label><input id="d-bingo"></div>
         <div class="f"><label>Version</label><input id="d-ver"></div>
       </div></details>
 
@@ -168,8 +152,7 @@
     </div>
   </div>
   <div id="stage">
-    <button id="opener" title="Show panel">&raquo; Panel</button>
-    <div id="slidebar"><span class="lbl">Slides</span><div id="stabs"></div><div class="addw"><button id="sadd">+ Add slide</button><div id="saddmenu"><div id="saddmain"><button data-st="oadnew">New OAD</button><button data-st="elev">Elevation analysis</button><button data-st="los">LOS comms</button><button data-st="wez">Threat WEZ</button><button data-st="slap">SLAP</button></div><div id="saddpick" style="display:none"></div></div></div></div>
+    <button id="opener" title="Show panel">&laquo; Panel</button>
     <div id="pagewrap"><div id="obusy" aria-label="Loading"><i></i></div><div id="page">
       <div id="orot"><div id="omap"></div><svg id="ocont" viewBox="0 0 1000 750"></svg></div>
       <svg id="ogrid" viewBox="0 0 1000 750"></svg>
