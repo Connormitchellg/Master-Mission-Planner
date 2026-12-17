@@ -10,7 +10,7 @@ export const DEF = {
 } as Record<string, any>;
 
 /** Keys stored per master mission / mission. */
-export const MK = ['comm', 'stack', 'tpl', 'data', 'points', 'lines', 'shapes', 'brief', 'rows', 'els', 'vis', 'pw', 'pt', 'cint', 'cidx', 'mvOver', 'mvVal', 'bscale', 'sscale', 'obase', 'tone', 'slides', 'slide'];
+export const MK = ['comm', 'stack', 'tpl', 'data', 'points', 'lines', 'shapes', 'brief', 'rows', 'els', 'vis', 'pw', 'pt', 'cint', 'cidx', 'mvOver', 'mvVal', 'bscale', 'sscale', 'obase', 'tone', 'slides', 'slide', 'deck'];
 /** Info blocks a mission inherits from its master mission until made mission-specific. */
 export const INH = ['comm', 'stack', 'tpl', 'data'];
 /** Map-view keys stored once for the whole document. */

@@ -162,6 +162,17 @@ export interface SlapData {
   concl: string;
 }
 
+/** One entry of the brief deck. An entry can fill several pages. */
+export interface DeckEntry {
+  id: string;
+  /** Template id. */
+  t: string;
+  /** Layout variant id. */
+  v?: string;
+  /** Product entries: one slide id, or every slide of the template's type. */
+  src?: string;
+}
+
 export interface DataBlock { oca: string; zoom: string; cntr: string; bingo: string; ver: string }
 
 /** Fields every master mission and mission carries. Inherited block fields are null when a mission uses the master's. */
@@ -193,6 +204,8 @@ export interface Scope {
   tone?: Record<string, { bri: number; con: number }>;
   slides: Slide[];
   slide: string | null;
+  /** Brief deck: slide templates in briefing order (PowerPoint page). */
+  deck?: DeckEntry[];
   /** Legacy single frame (before every OAD became its own slide). */
   frame?: Frame | null;
   [k: string]: unknown;
