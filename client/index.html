@@ -37,17 +37,26 @@
     <label>Base <select id="vbase"><option value="img">Imagery: Esri</option><option value="clarity">Imagery: Esri Clarity</option><option value="google">Imagery: Google</option><option value="topo">Topo</option></select></label><span id="gkeybox" style="display:none;gap:4px;align-items:center"><input id="gkey" placeholder="Google Maps API key" style="width:200px"><button id="gkeyset">Use key</button></span>
     <label><input type="checkbox" id="snap" checked> Snap 1 km</label>
     <label><input type="checkbox" id="showframe" checked> Frame</label><label><input type="checkbox" id="showfp" checked> OADs</label><label title="Restricted areas"><input type="checkbox" id="sua"> Restricted areas</label>
-    <button class="pri" id="build">Build OAD from frame</button><span id="vscope"></span><button id="vmopen" title="Slides">Open slides</button><button id="vhome" title="Home">Home</button>
+    <button id="vlbtn">Layers</button>
+    <button class="pri" id="build">Build OAD from frame</button><span id="vscope"></span><button id="vmopen" title="Slides">Open slides</button><button id="vdata" title="Mission data">Data</button><button id="vhome" title="Home">Home</button>
   </div>
+  <div id="vlayers"></div>
   <div id="map"></div>
   <div id="readout">—</div>
   <div id="legend"></div>
 </div>
 
+<!-- ================= DATA ================= -->
+<div id="data" class="view">
+  <div id="dbar"><button id="dback">&larr; Back</button><b>Mission data</b><span id="dscope"></span><span class="grow"></span><span id="dio"></span></div>
+  <nav id="dnav"></nav>
+  <div id="dmain"></div>
+</div>
+
 <!-- ================= OAD ================= -->
 <div id="oad" class="view">
   <div id="side">
-    <div id="sidehead"><button id="back">&larr; Map</button><b>OAD data</b><button id="collapse" title="Hide panel">&laquo;</button></div>
+    <div id="sidehead"><button id="back">&larr; Map</button><b>OAD data</b><button id="odata" title="Mission data">Data</button><button id="collapse" title="Hide panel">&laquo;</button></div>
     <div id="mbar">
       <div class="mrow"><button id="home" title="Home">&#8962; Home</button><div id="scopename"></div></div>
       <div id="mnote" class="note"></div>

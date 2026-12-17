@@ -34,7 +34,9 @@ export let ROT = 0;
 let rc = 1, rs = 0;
 
 export const EL: Record<string, string> = { comm: 'Comm card', stack: 'Altitude stack', tpl: 'TPL', wpt: 'Waypoint table', tgt: 'Target table', compass: 'Compass rose', data: 'Data block' };
-const EXTRA: Record<string, string> = { gridlines: 'Grid lines', airspace: 'Restricted areas', gridlabels: 'Edge grid labels', points: 'Overlays' };
+const EXTRA: Record<string, string> = { gridlines: 'Grid lines', airspace: 'Restricted areas', gridlabels: 'Edge grid labels', points: 'Overlays', local: 'Local points' };
+/** Toggles that start off. */
+const OFF = ['airspace', 'local'];
 export const ALLT: Record<string, string> = Object.assign({}, EL, EXTRA);
 export const elIds = Object.keys(EL);
 /** Block k is shown. Analysis slides show no info blocks except the compass. */
@@ -92,7 +94,7 @@ function applyTone(): void {
 function setTone(): void { S.tone = S.tone || {}; S.tone[S.obase] = { bri: +$('bri').value, con: +$('con').value }; save(); applyTone(); }
 
 export function refreshToggles(): void {
-  for (const k in ALLT) if (S.vis[k] === undefined) S.vis[k] = k !== 'airspace';
+  for (const k in ALLT) if (S.vis[k] === undefined) S.vis[k] = !OFF.includes(k);
   $('toggles').querySelectorAll('input').forEach(i => { (i as HTMLInputElement).checked = !!S.vis[(i as HTMLInputElement).dataset.k!]; });
 }
 
@@ -181,7 +183,7 @@ export function initPage(): void {
     zoomControl: false, attributionControl: false, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false,
     touchZoom: false, zoomSnap: 0, fadeAnimation: false, zoomAnimation: false, inertia: false,
   });
-  for (const k in ALLT) if (S.vis[k] === undefined) S.vis[k] = k !== 'airspace';
+  for (const k in ALLT) if (S.vis[k] === undefined) S.vis[k] = !OFF.includes(k);
   $('toggles').innerHTML = Object.keys(ALLT).map(k => `<label class="tg"><input type="checkbox" data-k="${k}" ${S.vis[k] ? 'checked' : ''}><span>${ALLT[k]}</span></label>`).join('');
   $('toggles').onchange = e => { const t = e.target as HTMLInputElement; S.vis[t.dataset.k!] = t.checked; save(); applyVis(); };
   $('back').onclick = () => {

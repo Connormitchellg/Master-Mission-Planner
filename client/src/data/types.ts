@@ -2,7 +2,10 @@
 import type { LatLon } from '../lib/mgrs';
 import type { FireModes } from '../analysis/firemodes';
 
-export type PointKind = 'T' | 'W' | 'IP' | 'HA' | 'BP' | 'OP';
+export type PointKind = 'T' | 'W' | 'IP' | 'HA' | 'BP' | 'OP' | 'LZ';
+/** line: generic drawn line; route: flight route; pl: phase line. */
+export type LineKind = 'line' | 'route' | 'pl';
+export type ShapeKind = 'rect' | 'circle' | 'cross';
 export type SlideType = 'oad' | 'elev' | 'los' | 'wez' | 'slap';
 export type LineStyle = 'solid' | 'dashed' | 'dotted';
 
@@ -30,10 +33,16 @@ export interface OverlayPoint {
   fah?: string;
   ban?: 'top' | 'bottom';
   a?: string[];
+  /** ACM altitude block and effective time (HA/BP). */
+  alt?: string;
+  eff?: string;
+  notes?: string;
 }
 
 export interface OverlayLine {
   id: string;
+  /** Missing on lines saved before kinds existed: a generic line. */
+  kind?: LineKind;
   style: LineStyle;
   name: string;
   pts: LatLon[];
@@ -42,7 +51,39 @@ export interface OverlayLine {
   box?: string;
   bx?: number;
   by?: number;
+  /** Routes: type, altitude, airspeed. */
+  rtype?: string;
+  alt?: string;
+  spd?: string;
 }
+
+/** Drawn shape: square/rectangle, circle or cross centered on a point. Sizes in km; rot degrees from grid up. */
+export interface OverlayShape {
+  id: string;
+  kind: ShapeKind;
+  name: string;
+  lat: number;
+  lon: number;
+  w: number;
+  h: number;
+  rot: number;
+  style: LineStyle;
+}
+
+/** Point in the shared local points library (all master missions). */
+export interface LocalPoint {
+  id: string;
+  ident: string;
+  name: string;
+  type: 'Airfield' | 'Military airfield' | 'LZ' | 'FARP' | 'Other';
+  lat: number;
+  lon: number;
+  elev: number | null;
+  notes?: string;
+}
+
+/** Row of a brief data list. Values are text keyed by column id. */
+export type DataRow = { id: string } & Record<string, string>;
 
 export interface FiringPoint {
   id: string;
@@ -133,6 +174,11 @@ export interface Scope {
   data: DataBlock | null;
   points: OverlayPoint[];
   lines: OverlayLine[];
+  shapes?: OverlayShape[];
+  /** Brief data fields keyed by field id (data/brief.ts). */
+  brief?: Record<string, string>;
+  /** Brief data lists keyed by list id. */
+  rows?: Record<string, DataRow[]>;
   els: Record<string, [number, number]>;
   vis: Record<string, boolean>;
   pw: number;
@@ -185,4 +231,8 @@ export interface PlannerDoc {
   mig6?: number;
   /** Fire mode tables for the elevation analysis; null mode = generic. */
   fire?: FireModes | null;
+  /** Local points library shared by every master mission. */
+  local?: LocalPoint[];
+  /** Local points seeded. */
+  mig7?: number;
 }

@@ -1,27 +1,24 @@
 /* Drawing overlays on the OAD: TRPs, waypoints, IPs, HAs, BPs, OPs and lines. */
-import { S, V, PTS, LNS } from '../state';
+import { S, V, DB, PTS, LNS, SHP } from '../state';
 import { $, esc, tw } from '../lib/dom';
 import { D2R, R2D } from '../lib/mgrs';
 import { brg, distNM, pad3 } from '../lib/geo';
-import type { OverlayLine, OverlayPoint } from '../data/types';
+import type { OverlayLine, OverlayPoint, OverlayShape, PointKind } from '../data/types';
+import { nextPointNum } from '../data/brief';
 import { P, LL, PW, PH, fc, mpx, magOf, pageAng } from './page';
 import { edgeExit } from '../analysis/offmap';
 import { draft } from './overlayEditor';
 import { drawElev } from '../slides/elevation';
 import { drawHM } from './hamap';
 
-export const KN: Record<string, string> = { T: 'TRP', W: 'WPT', IP: 'IP', HA: 'HA', BP: 'BP', OP: 'OP', FP: 'firing point', LP: 'comm point', TH: 'threat', HC: 'comm point', HT: 'threat' };
+export const KN: Record<string, string> = { T: 'TRP', W: 'WPT', IP: 'IP', HA: 'HA', BP: 'BP', OP: 'OP', LZ: 'LZ', rect: 'square', circle: 'circle', cross: 'cross', FP: 'firing point', LP: 'comm point', TH: 'threat', HC: 'comm point', HT: 'threat' };
 /** These share the W numbers and live in the WPT table. */
-export const WK = ['W', 'IP', 'HA', 'BP', 'OP'];
+export const WK = ['W', 'IP', 'HA', 'BP', 'OP', 'LZ'];
 
 const F_LBL = '700 10px Arial', F_ALT = '700 10px Arial', F_BAN = '700 14px Arial', F_FAH = '700 11px Arial', F_IP = '700 9.5px Arial';
 
 export const numOf = (p: { num: string }): number => +String(p.num).replace(/\D/g, '') || 0;
-export function nextNum(kind: string): string {
-  const ser = kind === 'T' ? ['T'] : WK, pre = kind === 'T' ? 'T' : 'W';
-  const l = PTS().filter(p => ser.includes(p.kind));
-  return pre + (l.length ? Math.max(...l.map(numOf)) + 1 : (kind === 'T' ? 60 : 30));
-}
+export const nextNum = (kind: string): string => nextPointNum(S.points, kind as PointKind);
 export const trps = (): OverlayPoint[] => PTS().filter(q => q.kind === 'T').sort((a, b) => numOf(a) - numOf(b));
 function refTgt(p: OverlayPoint): OverlayPoint | null { const ts = trps(); return ts.find(q => q.id === p.ref) || ts[0] || null; }
 /** IP arrow heading, true. Toward the reference TRP unless set. */
@@ -62,6 +59,11 @@ function drawPt(p: OverlayPoint): string {
   }
   if (p.kind === 'W') {
     return TS(x, y, K, `<circle class="hit" data-act="move" data-id="${id}" r="5" fill="#fff" stroke="#000" stroke-width="2.2"/>` + (s ? `<circle r="10" fill="none" stroke="#3fa7ff" stroke-width="1.5" stroke-dasharray="3 2"/>` : '') + lblBox(lx, 10 + ly, [p.name], F_LBL, 'lbl', id));
+  }
+  if (p.kind === 'LZ') {
+    /* landing zone: inverted Y */
+    const sym = `<path d="M0 -12V1M0 1L-10 11M0 1L10 11" fill="none" stroke="#000" stroke-width="3.4" stroke-linecap="square"/><circle class="hit" data-act="move" data-id="${id}" r="13" fill="#fff" fill-opacity=".01"/>`;
+    return TS(x, y, K, sym + (s ? `<circle r="16" fill="none" stroke="#3fa7ff" stroke-width="1.5" stroke-dasharray="3 2"/>` : '') + lblBox(lx, 14 + ly, [p.name], F_LBL, 'lbl', id));
   }
   if (p.kind === 'OP') {
     return TS(x, y, K, `<path class="hit" data-act="move" data-id="${id}" d="M0 -10L10 8L-10 8Z" fill="#fff" fill-opacity=".01" stroke="#000" stroke-width="3.4" stroke-linejoin="miter"/>` + (s ? `<circle cy="2" r="15" fill="none" stroke="#3fa7ff" stroke-width="1.5" stroke-dasharray="3 2"/>` : '') + lblBox(lx, 12 + ly, [p.name], F_LBL, 'lbl', id));
@@ -134,7 +136,17 @@ function drawLine(l: OverlayLine): string {
     const [ax, ay] = px[n - 2], [bx, by] = px[n - 1], an = Math.atan2(by - ay, bx - ax) * R2D;
     o += `<g transform="translate(${bx.toFixed(1)} ${by.toFixed(1)}) rotate(${an.toFixed(1)}) scale(${K.toFixed(4)})"><path d="M4 0L-12 7L-12 -7Z" fill="#000"/></g>`;
   }
-  if (l.name) {
+  if (l.kind === 'pl') {
+    /* phase line: "PL NAME" at both ends */
+    if (l.name) for (const end of [0, 1]) {
+      const t = 'PL ' + l.name, w = (tw(t, F_LBL) + 10) * K;
+      let [cx, cy, an] = alongPl(px, end ? Ltot + w / 2 + 3 * K : -w / 2 - 3 * K);
+      an *= R2D;
+      if (an > 90) an -= 180;
+      if (an < -90) an += 180;
+      o += `<g class="hit" data-act="lmove" data-id="${id}" transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)}) rotate(${an.toFixed(1)}) scale(${K.toFixed(4)})"><rect x="${-w / K / 2}" y="-7.5" width="${w / K}" height="15" fill="#fff" stroke="#000" stroke-width="1.2"/><text x="0" y="3.6" text-anchor="middle" font-family="Arial" font-weight="700" font-size="10">${esc(t)}</text></g>`;
+    }
+  } else if (l.name) {
     const w = (tw(l.name, F_LBL) + 10) * K, dd = l.lpos === 'mid' ? Ltot / 2 : l.lpos === 'end' ? Ltot + w / 2 + (l.arrow ? 8 : 3) * K : -w / 2 - 3 * K;
     let [cx, cy, an] = alongPl(px, dd);
     an *= R2D;
@@ -151,6 +163,24 @@ function drawLine(l: OverlayLine): string {
   return o;
 }
 
+/** Shape outline in page pixels around its center: square/rectangle, circle, cross. */
+function drawShape(sh: OverlayShape): string {
+  const K = SK(), [x, y] = P(sh.lat, sh.lon), s = V.sel === sh.id, id = sh.id;
+  const w = sh.w * 1000 / mpx(), h = (sh.kind === 'rect' ? sh.h : sh.w) * 1000 / mpx(), sw = (sh.style === 'dotted' ? 4.2 : 4) * K;
+  let body = '';
+  if (sh.kind === 'rect') body = `<rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}"/>`;
+  else if (sh.kind === 'circle') body = `<circle r="${w / 2}"/>`;
+  else body = `<path d="M${-w / 2} 0H${w / 2}M0 ${-w / 2}V${w / 2}"/>`;
+  const rot = sh.rot || 0;
+  let o = `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${rot.toFixed(1)})">`;
+  o += `<g fill="none" stroke="#000" stroke-width="${sw}" stroke-linecap="butt" ${dashK(sh.style, K)}>${body}</g>`;
+  o += `<g class="hits" data-act="smove" data-id="${id}" fill="none" stroke="#000" stroke-opacity="0" stroke-width="${14 * K}">${body}</g>`;
+  if (s) o += `<rect class="hnd" data-act="srs" data-id="${id}" x="${w / 2 - 5}" y="${(sh.kind === 'rect' ? h / 2 : 0) - 5}" width="10" height="10" fill="#fff" stroke="#3fa7ff" stroke-width="2"/>`;
+  o += '</g>';
+  if (sh.name) o += TS(x, y, K, lblBox(0, (sh.kind === 'cross' ? w / 2 : h / 2) / K + 4, [sh.name], F_LBL, 'smove', id));
+  return o;
+}
+
 export function drawDraft(): void {
   const g = document.getElementById('odraft');
   if (!g) return;
@@ -160,11 +190,26 @@ export function drawDraft(): void {
   g.innerHTML = `<path d="M${px.map(q => q[0] + ' ' + q[1]).join('L')}" fill="none" stroke="#000" stroke-width="${4 * SK()}" ${dashK(draft.style, SK())} opacity=".75"/>`;
 }
 
+/** Local points library on the OAD: airfield symbol and ident. */
+function drawLocal(): string {
+  if (!S.vis.local) return '';
+  const K = SK();
+  let o = '';
+  for (const a of DB.local || []) {
+    if (!Number.isFinite(a.lat)) continue;
+    const [x, y] = P(a.lat, a.lon);
+    if (x < -10 || y < -10 || x > PW + 10 || y > PH + 10) continue;
+    o += TS(x, y, K, `<circle r="7" fill="none" stroke="#000" stroke-width="2.4"/><path d="M-11 0H11" stroke="#000" stroke-width="2.4"/>` + lblBox(0, 10, [a.ident || a.name], F_LBL, 'none', a.id).replace(' class="hit" data-act="none"', ''));
+  }
+  return o;
+}
+
 export function drawPoints(): void {
   const g = $('opts');
-  if (!S.vis.points || !fc) { g.innerHTML = ''; return; }
-  const ord: Record<string, number> = { HA: 0, BP: 0, W: 1, OP: 1, IP: 2, T: 3 };
-  g.innerHTML = LNS().map(drawLine).join('') + [...PTS()].sort((a, b) => ord[a.kind] - ord[b.kind]).map(drawPt).join('') + '<g id="odraft"></g>';
+  if (!fc) { g.innerHTML = ''; return; }
+  if (!S.vis.points) { g.innerHTML = drawLocal(); return; }
+  const ord: Record<string, number> = { HA: 0, BP: 0, W: 1, OP: 1, LZ: 1, IP: 2, T: 3 };
+  g.innerHTML = drawLocal() + (SHP() || []).map(drawShape).join('') + LNS().map(drawLine).join('') + [...PTS()].sort((a, b) => ord[a.kind] - ord[b.kind]).map(drawPt).join('') + '<g id="odraft"></g>';
   drawDraft();
   drawElev();
   drawHM();

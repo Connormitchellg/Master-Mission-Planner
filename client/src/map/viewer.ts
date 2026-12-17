@@ -7,6 +7,7 @@ import { mppAt, distNM, fitSlide, frameGround, coverSlide, scaleText, FRAME_MIN_
 import { mkTiles, resetGoogleSession } from './tiles';
 import { gridLines, along, mapProj, gridNorthAng } from './grid';
 import { initViewerAirspace } from '../oad/airspace';
+import { drawMapLayers, initMapLayers } from './layers';
 import { openOAD } from '../oad/page';
 import { show } from '../lib/dom';
 import type { Frame, Slide } from '../data/types';
@@ -48,7 +49,7 @@ export function drawViewerGrid(): void {
       }
     }
   }
-  vsvg.innerHTML = html;
+  vsvg.innerHTML = html + drawMapLayers(map);
   drawFrame();
 }
 
@@ -239,4 +240,5 @@ export function initViewer(): void {
     save(); show('oad'); openOAD();
   };
   initViewerAirspace(map);
+  initMapLayers(drawViewerGrid);
 }
