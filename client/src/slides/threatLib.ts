@@ -1,5 +1,5 @@
 /* Threat library presets in the Threat WEZ sidebar: lists of systems and WEZ ranges, grouped by named list.
-   The built-in Generic preset is the JFIRE table. One library per document. */
+   The built-in Generic preset holds four generic systems. One library per document. */
 import { DB, save } from '../state';
 import { $, esc, uid } from '../lib/dom';
 import { TH_GENERIC, curThreats, genericThreats, presetRange, threatLib, type ThreatGroup, type ThreatPreset } from '../analysis/threats';
@@ -27,10 +27,10 @@ export function thlEditor(): void {
   const box = document.getElementById('ed-thl');
   if (!box) return;
   const p = P.cur();
-  box.innerHTML = P.html() + p.groups.map((g, gi) => `<div class="card fm thl" data-g="${gi}"><div class="r"><button class="x" data-th="tog" title="${OPEN.has(gi) ? 'Collapse' : 'Expand'}">${OPEN.has(gi) ? '&#9662;' : '&#9656;'}</button><input class="fmname" data-th="name" value="${esc(g.name)}"><span class="lb">${g.items.length}</span><span style="flex:1"></span><button class="x" data-th="gdel" title="Delete list">&times;</button></div>
-    ${OPEN.has(gi) ? `<table><tr><th>SYSTEM</th><th>RANGE KM</th><th></th></tr>${g.items.map((t, i) => `<tr data-i="${i}"><td><input data-c="name" value="${esc(t.name)}"></td><td><input data-c="km" value="${Number.isFinite(t.km) ? t.km : ''}"></td><td><button class="x" data-th="rdel" title="Delete">&times;</button></td></tr>`).join('')}</table>
+  box.innerHTML = P.html() + p.groups.map((g, gi) => `<div class="card fm thl" data-g="${gi}"><div class="r"><button class="x" data-th="tog" title="${OPEN.has(gi) ? 'Collapse' : 'Expand'}">${OPEN.has(gi) ? '&#9662;' : '&#9656;'}</button><input class="fmname" data-th="name" value="${esc(g.name)}"><span class="lb">${g.items.length}</span>${g.items.some(t => t.gen) ? '<span class="fmstar">*</span>' : ''}<span style="flex:1"></span><button class="x" data-th="gdel" title="Delete list">&times;</button></div>
+    ${OPEN.has(gi) ? `<table><tr><th>SYSTEM</th><th>RANGE KM</th><th></th></tr>${g.items.map((t, i) => `<tr data-i="${i}"${t.gen ? ' class="gen"' : ''}><td><input data-c="name" value="${esc(t.name)}"></td><td><input data-c="km" value="${Number.isFinite(t.km) ? t.km : ''}"></td><td><button class="x" data-th="rdel" title="Delete">&times;</button></td></tr>`).join('')}</table>
     <div class="r"><button data-th="radd">+ System</button></div>` : ''}</div>`).join('')
-    + `<div class="btns"><button data-th="gadd">+ List</button></div>`;
+    + `<div class="btns"><button data-th="gadd">+ List</button></div>` + (p.groups.some(g => g.items.some(t => t.gen)) ? `<p class="fmnote">* Filler data</p>` : '');
 }
 
 function group(el: HTMLElement): ThreatGroup | null {
@@ -50,7 +50,7 @@ export function initThreatLib(redraw: () => void): void {
     if (!tr || !t.dataset.c) return;
     const g = group(t), it = g && g.items[+tr.dataset.i!];
     if (!it) return;
-    if (t.dataset.c === 'km') { const n = parseFloat(t.value); it.km = isNaN(n) ? NaN : n; } else it.name = t.value.trim();
+    if (t.dataset.c === 'km') { const n = parseFloat(t.value); it.km = isNaN(n) ? NaN : n; delete it.gen; } else it.name = t.value.trim();
     done();
   });
   box.addEventListener('click', e => {

@@ -270,4 +270,6 @@ export interface PlannerDoc {
   mig8?: number;
   /** Routes built from waypoints. */
   mig9?: number;
+  /** Generic stack and TPL filled into blank blocks. */
+  mig10?: number;
 }

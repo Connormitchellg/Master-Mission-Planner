@@ -1,6 +1,6 @@
 /* Builds and upgrades the planner document, including data saved by the single-file OAD Builder
    (browser storage keys oadbuilder.v2 / v3 / v4). */
-import { DEF, MK, INH, DEFAULT_MASTER_NAME } from './defaults';
+import { DEF, MK, INH, DEFAULT_MASTER_NAME, GEN_STACK, GEN_TPL } from './defaults';
 import type { LocalPoint, Master, PlannerDoc, Scope } from './types';
 import { SOCAL_AIRFIELDS } from './localSeed';
 import { routeToWaypoints } from './routes';
@@ -33,8 +33,8 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
 export function clearSamples(sc: Scope): void {
   const s = sc as any;
   if (same(s.comm, SAMPLE.comm)) s.comm = dc(DEF.comm);
-  if (same(s.stack, SAMPLE.stack)) s.stack = dc(DEF.stack);
-  if (s.tpl === SAMPLE.tpl) s.tpl = DEF.tpl;
+  if (same(s.stack, SAMPLE.stack)) s.stack = Array.from({ length: 6 }, () => ['', '']);
+  if (s.tpl === SAMPLE.tpl) s.tpl = 'TPL';
   if (s.data && s.data.ver === 'v1.0') s.data.ver = '';
 }
 
@@ -87,9 +87,20 @@ export function buildDoc(src: LegacyStorage, now: number = Date.now()): PlannerD
     for (const m of DB.masters) for (const x of m.missions) { ownBlocks(x, m); tagFromMaster(x, m); }
     DB.mig8 = 1;
   }
+  if (!DB.mig10) {
+    for (const m of DB.masters) for (const x of [m, ...m.missions]) fillGeneric(x);
+    DB.mig10 = 1;
+  }
   if (!DB.local) DB.local = [];
   if (!DB.masters.some(m => m.id === DB!.cm)) DB.cm = DB.masters[0].id;
   return DB;
+}
+
+/** Blank altitude stack and TPL get the generic content back. Edited blocks are kept. */
+export function fillGeneric(sc: Scope): void {
+  const s = sc as any;
+  if (Array.isArray(s.stack) && s.stack.every((r: string[]) => Array.isArray(r) && r.every(v => !String(v || '').trim()))) s.stack = dc(GEN_STACK);
+  if (typeof s.tpl === 'string' && (!s.tpl.trim() || s.tpl.trim() === 'TPL')) s.tpl = GEN_TPL;
 }
 
 /** Local points library seed: Southern California airfields. */

@@ -20,8 +20,14 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--acc);outline-off
 #vgrid{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:450}
 #vgrid .vh{pointer-events:auto;cursor:move}
 #vgrid .vh.pick{cursor:pointer}
-#map.routing.leaflet-container{cursor:crosshair}
-#vroute.on{background:var(--acc);color:#04121f}
+#map.routing.leaflet-container,#map.placing.leaflet-container{cursor:crosshair}
+#vgrid .vth{pointer-events:auto;cursor:move}
+#vthmenu{position:absolute;top:56px;z-index:1100;background:var(--ui2);border:1px solid var(--line);border-radius:7px;padding:6px;display:none;min-width:190px;max-height:70vh;overflow:auto;box-shadow:0 6px 24px rgba(0,0,0,.45)}
+#vthmenu.open{display:block}
+#vthmenu b{display:block;font:600 11px system-ui;text-transform:uppercase;color:var(--mute);padding:6px 6px 2px}
+#vthmenu button{display:block;width:100%;text-align:left;border:0;background:none;padding:4px 8px;border-radius:4px}
+#vthmenu button:hover{background:var(--acc);color:#04121f}
+#vroute.on,#vthreat.on{background:var(--acc);color:#04121f}
 #frame{position:absolute;border:2px solid #ffd400;pointer-events:none;z-index:460;transform:translate(-50%,-50%)}
 #frame .h{position:absolute;pointer-events:auto;background:#ffd400;border:1px solid #111;border-radius:3px}
 #frame .h.m{left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;cursor:move;background:rgba(255,212,0,.35);border:2px solid #ffd400}
@@ -124,7 +130,7 @@ details.grp>summary .ct{margin-left:auto;color:var(--mute);font-weight:400;font-
 .pbar{display:flex;gap:4px;align-items:center;margin:0 0 6px}.pbar select,.pbar input{flex:1;min-width:0;padding:3px 5px;font-size:12.5px}
 .pbar .lb{color:var(--mute);font-size:11.5px;width:42px}
 .fm .fmname{font:700 12px system-ui;width:110px}.fm label.lb{display:flex;gap:4px;align-items:center}
-.thl td input{width:100%}.thl td:last-child{width:26px}
+.thl td input{width:100%}.thl tr.gen td input{color:#d0021b}.thl td:last-child{width:26px}
 .card .mono{font-family:ui-monospace,Consolas,monospace}
 .card textarea{min-height:54px;font-size:12px}
 #labels{position:absolute;inset:0;pointer-events:none}
@@ -238,6 +244,8 @@ pre.auto{margin:0;white-space:pre-wrap;font:12px/1.45 ui-monospace,Consolas,mono
 .dl{margin:0 0 16px}
 .dlh{display:flex;gap:8px;align-items:baseline;margin:4px 0 6px}
 .dlh .ct{color:var(--mute);font-size:12px}
+.dl.gen input,.df.gen textarea{color:#d0021b}.dl.gen .dlh b::after,.df.gen label::after{content:" *";color:#d0021b}
+.dl.gen::after,.df.gen::after{content:"* Filler data";display:block;color:#d0021b;font-size:12px;margin-top:2px}
 table.dt{width:100%;border-collapse:collapse;table-layout:auto}
 table.dt th{font-weight:600;font-size:12px;color:var(--mute);text-align:left;padding:3px 4px;border-bottom:1px solid var(--line)}
 table.dt td{padding:3px 4px;vertical-align:top}

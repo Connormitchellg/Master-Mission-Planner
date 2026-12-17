@@ -8,11 +8,11 @@ const uid = () => 'r' + ++n;
 describe('product points linked to Data rows', () => {
   it('placing a threat on a product makes a Data threat row', () => {
     const sc = {} as Scope;
-    const v: CoveragePoint = { id: 'a', name: 'SA-8', sys: 'SA-8', lat: 33.3, lon: -116.4, ht: 10, rng: 10 };
+    const v: CoveragePoint = { id: 'a', name: 'SHORT RANGE SAM', sys: 'Short range SAM', lat: 33.3, lon: -116.4, ht: 10, rng: 10 };
     push(sc, 'threats', [v], uid);
     const r = sc.rows!.threats[0];
     expect(v.ref).toBe(r.id);
-    expect(r.sys).toBe('SA-8');
+    expect(r.sys).toBe('Short range SAM');
     expect(r.rng).toBe('10');
     expect(r.type).toBe('SAM');
     expect(placedRows(sc, 'threats')).toHaveLength(1);
@@ -33,11 +33,11 @@ describe('product points linked to Data rows', () => {
   });
 
   it('a Data row becomes a product point with its location and range', () => {
-    const sc = { rows: { threats: [{ id: 't1', sys: 'ZU-23', grid: '11S NS 12345 67890', rng: '2' }] } } as unknown as Scope;
+    const sc = { rows: { threats: [{ id: 't1', sys: 'ADA', grid: '11S NS 12345 67890', rng: '2' }] } } as unknown as Scope;
     const v = fromRow(sc, 'threats', sc.rows!.threats[0], 'p1')!;
     expect(v.ref).toBe('t1');
     expect(v.rng).toBe(2);
-    expect(v.sys).toBe('ZU-23');
+    expect(v.sys).toBe('ADA');
     expect(Number.isFinite(v.lat)).toBe(true);
   });
 });

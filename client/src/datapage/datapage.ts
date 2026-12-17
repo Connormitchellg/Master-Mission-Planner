@@ -9,6 +9,7 @@ import {
   type ColDef, type FieldDef, type Item, type ListDef,
 } from '../data/brief';
 import { fetchElev } from '../oad/overlayEditor';
+import { GEN_TPL, isGenStack } from '../data/defaults';
 import { exportDocx, docxXml, parseDocx, applyDocx } from '../io/docx';
 
 
@@ -114,11 +115,19 @@ export function renderData(): void {
   const st = $('dmain').scrollTop;
   $('dmain').innerHTML = refLists() + BRIEF.map(sectionHtml).join('');
   $('dmain').scrollTop = st;
+  genMark();
+}
+
+/** Marks the altitude stack and TPL while they hold the generic filler content. */
+function genMark(): void {
+  document.querySelector('#dmain .dl[data-list="stack"]')?.classList.toggle('gen', isGenStack(S.stack));
+  document.querySelector('#dmain [data-f="tpl"]')?.closest('.df')?.classList.toggle('gen', S.tpl === GEN_TPL);
 }
 
 function renderList(id: string): void {
   const el = document.querySelector(`#dmain .dl[data-list="${id}"]`);
   if (el) el.outerHTML = listHtml(LISTS[id]);
+  genMark();
 }
 
 const findItem = (L: ListDef, id: string): Item | undefined => listItems(S as any, L).find(it => itemId(S as any, L, it) === id);
@@ -202,13 +211,13 @@ export function initData(): void {
     if (t.dataset.f) {
       setField(S as any, FIELDS[t.dataset.f], t.value);
       if (t instanceof HTMLTextAreaElement) t.rows = Math.min(8, Math.max(2, t.value.split('\n').length));
-      save();
-    } else if (t.dataset.l) cellEdit(t, false);
+      save(); genMark();
+    } else if (t.dataset.l) { cellEdit(t, false); genMark(); }
     else if (t.dataset.lp) localEdit(t, false);
   });
   m.addEventListener('change', e => {
     const t = e.target as HTMLInputElement;
-    if (t.dataset.l) cellEdit(t, true);
+    if (t.dataset.l) { cellEdit(t, true); genMark(); }
     else if (t.dataset.lp) localEdit(t, true);
   });
   m.addEventListener('click', e => {
