@@ -27,6 +27,16 @@ function createWindow(): void {
   void win.loadURL('app://planner/index.html');
 }
 
+/* map tiles for the brief export, fetched here so the page can draw them into pictures */
+const TILE_HOSTS = /^(server\.arcgisonline\.com|clarity\.maptiles\.arcgis\.com|[abc]\.tile\.opentopomap\.org|tile\.googleapis\.com)$/;
+async function tile(u: string | null): Promise<Response> {
+  let url: URL;
+  try { url = new URL(u || ''); } catch { return new Response('Bad request', { status: 400 }); }
+  if (url.protocol !== 'https:' || !TILE_HOSTS.test(url.hostname)) return new Response('Not found', { status: 404 });
+  const r = await net.fetch(url.toString());
+  return new Response(r.body, { status: r.status, headers: { 'Content-Type': r.headers.get('Content-Type') || 'image/png' } });
+}
+
 function menu(): void {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: 'File', submenu: [
@@ -46,6 +56,7 @@ app.whenReady().then(() => {
     const { pathname, searchParams } = new URL(req.url);
     const t = parseTerrainPath(pathname);
     if (t) return terrain.response(...t, searchParams.has('quick'));
+    if (pathname === '/tile') return tile(searchParams.get('u'));
     const file = normalize(join(DIST, decodeURIComponent(pathname)));
     if (!file.startsWith(DIST + sep)) return new Response('Not found', { status: 404 });
     return net.fetch(pathToFileURL(file).toString());

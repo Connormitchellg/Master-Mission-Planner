@@ -14,6 +14,7 @@ import { initSlides, renderMBar, renderStart, setScope, openScope } from './slid
 import { initTransfer } from './io/transfer';
 import { initHM } from './oad/hamap';
 import { initSlap } from './slides/slap';
+import { initExport } from './export/deck';
 import * as page from './oad/page';
 import { demLoad, demAt } from './terrain/dem';
 import { ipHdg } from './oad/overlays';
@@ -38,6 +39,7 @@ async function start(): Promise<void> {
   initHM();
   initSlap();
   initTransfer();
+  initExport();
   renderMBar();
   renderStart();
   for (const p of PTS()) if (p.elev == null || p.elev === '…') fetchElev(p);
