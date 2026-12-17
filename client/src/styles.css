@@ -184,3 +184,9 @@ table.bt{width:100%;border-collapse:collapse;margin:8px 0 4px;font-size:12px}tab
 /* static page layers get their own compositing layers, so dragging a block or symbol does not repaint the contours */
 #omap,#ocont,#ogrid,#osua,#ovs,#ohm{will-change:transform}
 .el{will-change:transform}
+#oslap{position:absolute;left:0;top:0;width:100%;height:100%;z-index:20;background:#fff}
+#oslap .hlrow{cursor:pointer}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.lb2{display:block;color:var(--mute);font-size:13px;margin:8px 0 4px}
+pre.auto{margin:0;white-space:pre-wrap;font:12px/1.45 ui-monospace,Consolas,monospace;color:var(--mute);background:var(--ui3);border:1px solid var(--line);border-radius:5px;padding:6px 8px;min-height:20px}
+#pagewrap.slap #obusy{display:none}

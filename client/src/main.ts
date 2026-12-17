@@ -13,6 +13,7 @@ import { initCoverage, vsResult, VSC } from './slides/coverage';
 import { initSlides, renderMBar, renderStart, setScope, openScope } from './slides/slides';
 import { initTransfer } from './io/transfer';
 import { initHM } from './oad/hamap';
+import { initSlap } from './slides/slap';
 import * as page from './oad/page';
 import { demLoad, demAt } from './terrain/dem';
 import { ipHdg } from './oad/overlays';
@@ -35,6 +36,7 @@ async function start(): Promise<void> {
   initElevation();
   initCoverage();
   initHM();
+  initSlap();
   initTransfer();
   renderMBar();
   renderStart();
