@@ -16,6 +16,7 @@ import { initHM } from './oad/hamap';
 import { initSlap } from './slides/slap';
 import { initData, openData } from './datapage/datapage';
 import { openOAD } from './oad/page';
+import { initExport } from './export/deck';
 import * as page from './oad/page';
 import { demLoad, demAt } from './terrain/dem';
 import { ipHdg } from './oad/overlays';
@@ -43,6 +44,7 @@ async function start(): Promise<void> {
   initData();
   $('vdata').onclick = () => openData('viewer', drawViewerGrid);
   $('odata').onclick = () => openData('oad', openOAD);
+  initExport();
   renderMBar();
   renderStart();
   for (const p of PTS()) if (p.elev == null || p.elev === '…') fetchElev(p);
