@@ -72,7 +72,7 @@ export const BRIEF: SectionDef[] = [
   {
     id: 'sit', title: '1. Introduction and situation', items: [
       T('event', 'Event'), T('msn', 'Mission no.'), { id: 'date', label: 'Date', type: 'date' }, TM('hack', 'Brief time'),
-      T('jtar', 'JTAR / ASR'), T('flight', 'Flight call sign'),
+      T('jtar', 'JTAR / ASR'), T('flight', 'Flight call sign'), T('frole', 'Flight role'),
       A('tasking', 'Tasked mission'), A('general', 'General situation'),
       R('timeline', 'Timeline', 'event', [C('event', 'Event'), C('time', 'Time', 'time'), C('loc', 'Location'), C('btn', 'Button')]),
       R('aircraft', 'Aircraft and ordnance', 'aircraft', [C('cs', 'C/S'), C('type', 'Type'), C('buno', 'BUNO'), C('spot', 'Spot'), C('crew', 'Crew'), C('load', 'Ordnance'), C('fuel', 'Fuel'), C('laser', 'LASER code'), C('vdl', 'VDL code')]),

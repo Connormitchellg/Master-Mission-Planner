@@ -11,8 +11,8 @@ in the scope, and every view reads and writes that same record:
 | ACMs (HAs, BPs) | `scope.points` (kinds `HA`, `BP`; size `wk`/`hk` km, `fah`, `alt`, `eff`) | OAD, map, Data page (ACMs), WPT table |
 | Routes | `scope.lines` (kind `route`; `wp` = waypoint ids in order, `pts` follows them; `rtype`, `alt`, `spd`). Built on the map only. | OAD (toggle), map, Data page (Routes) |
 | Phase lines, boundaries | `scope.lines` (kind `pl`) | OAD, map, Data page |
-| Drawn lines | `scope.lines` (kind `line` or missing) | OAD, map |
-| Squares, circles, crosses | `scope.shapes` (`kind`, center, `w`/`h` km, `rot` deg from grid up, `style`) | OAD, map |
+| Drawn lines | `scope.lines` (kind `line` or missing; `color`). Product-only: never exported to JMPS or ATAK (`data/drawing.ts`). | OAD, map |
+| Squares, circles, crosses | `scope.shapes` (`kind`, center, `w`/`h` km, `rot` deg from grid up, `style`, `color`). Product-only. | OAD, map |
 | Comm plan | `scope.comm` (rows: BTN, AGENCY, C/S, FREQ, COLOR) | OAD comm card, Data page |
 | Altitude stack | `scope.stack` (rows: ALT, WHO) | OAD, Data page |
 | TPL, OCA, BINGO | `scope.tpl`, `scope.data.oca`, `scope.data.bingo` | OAD blocks, Data page |

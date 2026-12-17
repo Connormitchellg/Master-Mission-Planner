@@ -36,6 +36,8 @@ const stroke = (d: string, col: string, w: number, dash = '') =>
 const label = (x: number, y: number, t: string, col = '#fff') =>
   `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><rect x="${-(t.length * 3.6 + 5)}" y="-8" width="${t.length * 7.2 + 10}" height="16" rx="2" fill="#000" fill-opacity=".8"/><text y="4" text-anchor="middle" fill="${col}" font-family="Arial" font-weight="700" font-size="11.5">${esc(t)}</text></g>`;
 
+/** Free-draw colors on the map: black would vanish on imagery, so it shows white. */
+const mapColor = (c?: string): string => c && c !== '000000' && /^[0-9A-Fa-f]{6}$/.test(c) ? '#' + c : COL.shp;
 const COL = { acm: '#00e5ff', route: '#9dff3a', pl: '#ffffff', pts: '#ffffff', trp: '#ff3b3b', shp: '#ffffff', local: '#ff6ef2' };
 
 /** SVG markup for the planning map. */
@@ -58,8 +60,8 @@ export function drawMapLayers(map: L.Map): string {
     const k = l.kind || 'line';
     if (l.pts.length < 2 || !layerOn(k === 'line' ? 'shp' : k)) continue;
     const pp = l.pts.map(px), d = pathD(pp);
-    const col = k === 'route' ? COL.route : k === 'pl' ? COL.pl : COL.shp;
-    o += stroke(d, col, 2.5, l.style === 'dashed' ? '10 6' : l.style === 'dotted' ? '3 4' : '');
+    const col = k === 'route' ? COL.route : k === 'pl' ? COL.pl : mapColor(l.color);
+    o += stroke(d, col, 2.5, l.style === 'dashed' ? '12 9' : l.style === 'dotted' ? '3 4' : '');
     if (l.arrow && pp.length > 1) {
       const [ax, ay] = pp[pp.length - 2], [bx, by] = pp[pp.length - 1], an = Math.atan2(by - ay, bx - ax) * 180 / Math.PI;
       o += `<g transform="translate(${bx.toFixed(1)} ${by.toFixed(1)}) rotate(${an.toFixed(1)})"><path d="M3 0L-11 6.5L-11 -6.5Z" fill="${col}" stroke="${HALO}" stroke-width="1.2"/></g>`;
@@ -79,13 +81,13 @@ export function drawMapLayers(map: L.Map): string {
 }
 
 function shape(s: OverlayShape, px: (ll: LatLon) => [number, number]): string {
-  const c: LatLon = [s.lat, s.lon], dash = s.style === 'dashed' ? '10 6' : s.style === 'dotted' ? '3 4' : '';
+  const c: LatLon = [s.lat, s.lon], dash = s.style === 'dashed' ? '12 9' : s.style === 'dotted' ? '3 4' : '', col = mapColor(s.color);
   let o = '';
-  if (s.kind === 'rect') o = stroke(pathD(gridRect(c, s.w, s.h, s.rot).map(px)) + 'Z', COL.shp, 2.5, dash);
-  else if (s.kind === 'circle') o = stroke(pathD(gridCircle(c, s.w).map(px)) + 'Z', COL.shp, 2.5, dash);
+  if (s.kind === 'rect') o = stroke(pathD(gridRect(c, s.w, s.h, s.rot).map(px)) + 'Z', col, 2.5, dash);
+  else if (s.kind === 'circle') o = stroke(pathD(gridCircle(c, s.w).map(px)) + 'Z', col, 2.5, dash);
   else {
     const r = gridRect(c, s.w, s.w, s.rot).map(px), m = (a: number[], b: number[]) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-    o = stroke(pathD([m(r[0], r[3]), m(r[1], r[2])]) + pathD([m(r[0], r[1]), m(r[3], r[2])]), COL.shp, 2.5, dash);
+    o = stroke(pathD([m(r[0], r[3]), m(r[1], r[2])]) + pathD([m(r[0], r[1]), m(r[3], r[2])]), col, 2.5, dash);
   }
   if (s.name) { const [x, y] = px(c); o += label(x, y, s.name); }
   return o;

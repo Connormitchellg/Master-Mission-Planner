@@ -13,6 +13,7 @@ import { addFP, pickFor } from '../slides/elevation';
 import { addVP, VS_ADD } from '../slides/coverage';
 import { addHmPoint, hmReadout, HM_ADD } from './hamap';
 import { routePoints } from '../data/routes';
+import { DRAW_COLORS } from '../data/drawing';
 
 export interface AddMode { kind?: string; /** Place this existing (unplaced) point. */ pid?: string; line?: LineStyle; lk?: LineKind; shape?: ShapeKind }
 export interface Draft { style: LineStyle; lk: LineKind; pts: LatLon[]; cur?: [number, number] }
@@ -140,6 +141,7 @@ export function ptEditor(): void {
     }
     return x + '</div>';
   };
+  const colorSel = (v?: string) => `<select data-f="color" title="Color">${Object.entries(DRAW_COLORS).map(([h, n]) => `<option value="${h}" ${(v || '000000') === h ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
   const styleSel = (v: string) => `<select data-f="style">${(['solid', 'dashed', 'dotted'] as const).map(o => `<option ${v === o ? 'selected' : ''} value="${o}">${o[0].toUpperCase() + o.slice(1)}</option>`).join('')}</select>`;
   const gridsBox = (l: OverlayLine) => `<div class="r"><textarea class="mono" data-f="lpts" title="Grids">${l.pts.map(q => gridOf(q[0], q[1])).join('\n')}</textarea></div>`;
   const lcard = (l: OverlayLine) => {
@@ -149,12 +151,12 @@ export function ptEditor(): void {
       + `<div class="r"><span class="lb">Alt</span><input data-f="ralt" value="${esc(l.alt || '')}" style="flex:1"><span class="lb">Speed</span><input data-f="rspd" value="${esc(l.spd || '')}" style="flex:1"></div>`
       + `<div class="r">${styleSel(l.style)}<label class="lb" style="display:flex;gap:4px;align-items:center"><input type="checkbox" data-f="arrow" ${l.arrow ? 'checked' : ''}> Arrow</label></div>`
       + (l.wp ? `<div class="r"><span class="lb">${esc(routePoints(l, S.points, true).map(p => p.num).join(' - ') || 'No waypoints')}</span></div>` : gridsBox(l)) + '</div>';
-    return head('LINE', styleSel(l.style) + `<input data-f="lname" value="${esc(l.name)}" placeholder="Label" style="flex:1">`)
+    return head('LINE', styleSel(l.style) + colorSel(l.color) + `<input data-f="lname" value="${esc(l.name)}" placeholder="Label" style="flex:1">`)
       + `<div class="r"><label class="lb" style="display:flex;gap:4px;align-items:center"><input type="checkbox" data-f="arrow" ${l.arrow ? 'checked' : ''}> Arrow</label><span class="lb" style="margin-left:6px">Label at</span><select data-f="lpos"><option value="start" ${l.lpos === 'start' ? 'selected' : ''}>Start</option><option value="mid" ${l.lpos === 'mid' ? 'selected' : ''}>Middle</option><option value="end" ${l.lpos === 'end' ? 'selected' : ''}>End</option></select></div>
       <div class="r"><textarea data-f="lbox" placeholder="Data box">${esc(l.box || '')}</textarea></div>` + gridsBox(l) + '</div>';
   };
   const scard = (x: OverlayShape) => `<div class="card${V.sel === x.id ? ' sel' : ''}" data-id="${x.id}">
-      <div class="r"><span class="k L">${SHAPE_NAME[x.kind].toUpperCase()}</span>${styleSel(x.style)}<input data-f="sname" value="${esc(x.name)}" placeholder="Label" style="flex:1"><button class="x" data-pdel="${x.id}" title="Delete">&times;</button></div>
+      <div class="r"><span class="k L">${SHAPE_NAME[x.kind].toUpperCase()}</span>${styleSel(x.style)}${colorSel(x.color)}<input data-f="sname" value="${esc(x.name)}" placeholder="Label" style="flex:1"><button class="x" data-pdel="${x.id}" title="Delete">&times;</button></div>
       <div class="r"><span class="lb">Center</span><input class="mono" data-f="sgrid" value="${gridOf(x.lat, x.lon)}" style="flex:1"></div>
       <div class="r"><span class="lb">${x.kind === 'circle' ? 'Diameter km' : 'Size km'}</span><input data-f="sw" value="${+x.w.toFixed(2)}" style="width:50px">${x.kind === 'rect' ? `<span class="lb">x</span><input data-f="sh" value="${+x.h.toFixed(2)}" style="width:50px">` : ''}${x.kind !== 'circle' ? `<span class="lb">Rotation</span><input data-f="srot" value="${+(x.rot || 0).toFixed(0)}" style="width:46px">` : ''}</div></div>`;
   const lineGrp: Record<string, LineKind> = { R: 'route', PL: 'pl', L: 'line' };
@@ -273,6 +275,7 @@ export function initOverlayEditor(): void {
     else if (f === 'ref') { p.ref = v; ipCard(p); }
     else if (f === 'ban') p.ban = v;
     else if (f === 'style') p.style = v;
+    else if (f === 'color') p.color = v;
     else if (f === 'rtype') p.rtype = v;
     else if (f === 'sgrid') {
       const r = parseLocNear(v, fc!);

@@ -4,7 +4,7 @@
 import type { DeckEntry, Scope, Slide, SlideType } from '../data/types';
 import type { Node, Para, Run, Cell, PageCapture } from '../export/ir';
 import { FIELDS, LISTS, getField, listItems, getCell, type ListDef } from '../data/brief';
-import { alertText, flowAssets, flowPages } from './flow';
+import { alertText, flowAssets, flowPages, ownFlight } from './flow';
 import { tosOf } from '../analysis/flow';
 
 export const PW = 1000, PH = 750;
@@ -213,9 +213,15 @@ function product(type: SlideType, name: string): Template {
 /** "2 x F-35" from an air asset row. */
 const acft = (t: any): string => { const n = String(t.num || '').trim(), ty = String(t.type || '').trim().toUpperCase(); return n && ty ? `${n} x ${ty}` : n || ty; };
 
+/** Air assets with the briefing flight first. */
+function airRows(c: Ctx): any[] {
+  const as = rowsOf(c, 'assets'), own = ownFlight(c.sc.brief || {}, rowsOf(c, 'aircraft'), as);
+  return own ? [own, ...as] : as;
+}
+
 /** FR air column of the EFST slide: tasked air assets, two across. */
 function frAir(c: Ctx): Node[] {
-  const all = rowsOf(c, 'assets'), tasked = all.filter(a => a.cat !== 'Contingency'), list = tasked.length ? tasked : all;
+  const all = airRows(c), tasked = all.filter(a => a.cat !== 'Contingency'), list = tasked.length ? tasked : all;
   if (!list.length) return [];
   const cw = 165, gap = 10, rows = Math.ceil(list.length / 2), ch = Math.min(150, (YMAX - Y0) / rows);
   return list.map((a, i) => {
@@ -358,7 +364,7 @@ export const TEMPLATES: Template[] = [
     pages(c) {
       const tos = tosOf(F(c, 'tos0'), F(c, 'tos1')), d = F(c, 'date');
       const title = 'AIR FLOWS' + (d ? ' – ' + fmtDate(d) : '');
-      return flowPages(titleNodes(title), flowAssets(rowsOf(c, 'assets'), tos ? tos[0] : null), tos).map(nodes => ({ nodes }));
+      return flowPages(titleNodes(title), flowAssets(airRows(c), tos ? tos[0] : null), tos).map(nodes => ({ nodes }));
     },
   },
   titled('cala', 'CALA and arming / dearming', 'Execution', c => [blk(c, 'arm', 'Arming / de-arming:'), blk(c, 'farp', 'FARP / ADGR:')]),

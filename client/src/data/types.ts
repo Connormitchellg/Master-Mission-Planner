@@ -56,6 +56,8 @@ export interface OverlayLine {
   box?: string;
   bx?: number;
   by?: number;
+  /** Free-draw lines (kind line): stroke color, hex without #. Black when missing. */
+  color?: string;
   /** Routes: waypoint ids in order; pts follows these points. */
   wp?: string[];
   /** Routes: type, altitude, airspeed. */
@@ -64,7 +66,8 @@ export interface OverlayLine {
   spd?: string;
 }
 
-/** Drawn shape: square/rectangle, circle or cross centered on a point. Sizes in km; rot degrees from grid up. */
+/** Drawn shape: square/rectangle, circle or cross centered on a point. Sizes in km; rot degrees from grid up.
+    Free-draw shapes and lines (kind line) are product-only: PowerPoint slides, never JMPS or ATAK exports. */
 export interface OverlayShape {
   id: string;
   kind: ShapeKind;
@@ -75,6 +78,8 @@ export interface OverlayShape {
   h: number;
   rot: number;
   style: LineStyle;
+  /** Stroke color, hex without #. Black when missing. */
+  color?: string;
 }
 
 /** Point in the shared local points library (all master missions). */

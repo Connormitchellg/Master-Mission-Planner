@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseWindows, parseWindow, fmtWindow, flowAxis, alignWindows, tosOf } from '../client/src/analysis/flow';
-import { flowAssets, flowPages, alertText, FLOW_COLORS } from '../client/src/deck/flow';
+import { flowAssets, flowPages, alertText, ownFlight, FLOW_COLORS } from '../client/src/deck/flow';
 import { entryPages, type Ctx } from '../client/src/deck/templates';
 import { LISTS, setCell, getCell } from '../client/src/data/brief';
 import type { Scope } from '../client/src/data/types';
@@ -74,5 +74,19 @@ describe('flow slide', () => {
   it('carries many assets onto more pages', () => {
     const many = Array.from({ length: 30 }, (_, i) => ({ id: 'a' + i, cs: 'CS ' + i, tos: '2000-2100' }));
     expect(flowPages([], flowAssets(many as any, null), null).length).toBeGreaterThan(1);
+  });
+});
+
+describe('briefing flight on the flow', () => {
+  it('builds its row from the call sign, aircraft and TOS', () => {
+    const ac = [{ id: '1', type: 'AH-1Z', load: '4x JAGM' }, { id: '2', type: 'AH-1Z', load: '4x JAGM' }];
+    const r = ownFlight({ flight: 'Viper 21', tos0: '2100', tos1: '2200' }, ac, []);
+    expect(r).toMatchObject({ cs: 'Viper 21', num: '2', type: 'AH-1Z', role: 'CAS', ord: '4x JAGM each', status: 'Actual', tos: '2100-2200 CAS' });
+    expect(ownFlight({ flight: 'VIPER 21' }, ac, [{ id: 'a', cs: 'viper 21' }])).toBeNull();
+    expect(ownFlight({}, [], [])).toBeNull();
+    const sc = { id: 'm', points: [], lines: [], rows: { aircraft: ac, assets: REF.slice(1) }, brief: { flight: 'VIPER 21', frole: 'CAS', tos0: '2100', tos1: '2200' } } as unknown as Scope;
+    const pg = entryPages({ sc, mission: 'M', master: 'R', slides: [], caps: new Map() }, { id: 'x', t: 'airflow' });
+    const s = JSON.stringify(pg);
+    expect(s).toContain('2 x AH-1Z (CAS)'); expect(s).toContain(FLOW_COLORS.actual);
   });
 });

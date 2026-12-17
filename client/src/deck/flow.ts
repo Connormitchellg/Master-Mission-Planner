@@ -54,6 +54,21 @@ export function flowAssets(rows: DataRow[], anchor: number | null): FlowAsset[] 
   });
 }
 
+/** The briefing flight as an air asset row: call sign, aircraft list and TOS. Role defaults to CAS.
+    null when there is no flight call sign or aircraft, or when an air asset row already has the call sign. */
+export function ownFlight(brief: Record<string, string>, aircraft: DataRow[], assets: DataRow[]): DataRow | null {
+  const cs = String(brief.flight || '').trim();
+  if (!cs && !aircraft.length) return null;
+  if (cs && assets.some(a => up(a.cs) === cs.toUpperCase())) return null;
+  const types = aircraft.map(a => up(a.type)).filter(Boolean);
+  const type = types.sort((a, b) => types.filter(t => t === b).length - types.filter(t => t === a).length)[0] || '';
+  const loads = [...new Set(aircraft.map(a => String(a.load || '').trim()).filter(Boolean))];
+  const ord = loads.length === 1 && aircraft.length > 1 ? loads[0] + ' each' : loads.join(' / ');
+  const role = String(brief.frole || '').trim() || 'CAS';
+  const t0 = String(brief.tos0 || '').trim(), t1 = String(brief.tos1 || '').trim();
+  return { id: 'own', cat: 'Tasked', cs: cs || 'FLIGHT', num: aircraft.length ? String(aircraft.length) : '', type, role, ord, status: 'Actual', tos: t0 && t1 ? `${t0}-${t1} ${role}` : '' };
+}
+
 /** Text width in page px, Arial, rough. */
 const textW = (t: string, pt: number): number => t.length * pt * PT * 0.56;
 
