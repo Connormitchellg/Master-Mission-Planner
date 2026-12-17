@@ -18,7 +18,7 @@ let threats: () => ThreatPreset = () => curThreats(null);
 export function useThreats(f: () => ThreatPreset): void { threats = f; }
 
 /** Data row type for a library group. */
-function typeOf(group: string): string | null {
+export function threatType(group: string): string | null {
   const g = group.trim().toUpperCase();
   if (g === 'ADA') return 'AAA';
   return THREAT_TYPES.find(t => t.toUpperCase() === g) || null;
@@ -66,7 +66,7 @@ export function push(sc: Scope, L: LinkList, vps: CoveragePoint[], uid: () => st
     if (L === 'threats') {
       r.sys = v.sys || v.name || '';
       if (v.rng !== '' && v.rng != null) r.rng = String(v.rng); else delete r.rng;
-      if (v.sys && !r.type) { const g = presetGroup(threats(), v.sys), ty = g ? typeOf(g) : null; if (ty) r.type = ty; }
+      if (v.sys && !r.type) { const g = presetGroup(threats(), v.sys), ty = g ? threatType(g) : null; if (ty) r.type = ty; }
     } else r.cs = v.name || '';
   }
 }

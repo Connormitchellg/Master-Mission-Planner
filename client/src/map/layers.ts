@@ -1,4 +1,4 @@
-/* Mission data on the planning map: ACMs, routes, phase lines, points, shapes and the local points
+/* Mission data on the planning map: ACMs, routes, phase lines, points, threats, shapes and the local points
    library. Drawn from the same records as the OAD and the Data page, in screen space like the grid. */
 import type L from 'leaflet';
 import { S, DB, PTS, LNS, SHP, save } from '../state';
@@ -7,8 +7,9 @@ import { ll2utm, utm2ll, type LatLon } from '../lib/mgrs';
 import type { OverlayPoint, OverlayShape } from '../data/types';
 import { syncRoutes } from '../data/routes';
 import { routeToolSvg } from './routeTool';
+import { threatSvg } from './threatTool';
 
-export const LAYERS: Record<string, string> = { acm: 'ACMs', route: 'Routes', pl: 'Phase lines', pts: 'Points', shp: 'Shapes', local: 'Local points' };
+export const LAYERS: Record<string, string> = { acm: 'ACMs', route: 'Routes', pl: 'Phase lines', pts: 'Points', th: 'Threats', shp: 'Shapes', local: 'Local points' };
 
 export function layerOn(k: string): boolean {
   if (!S.ml) S.ml = {};
@@ -55,6 +56,7 @@ export function drawMapLayers(map: L.Map): string {
       if (z >= 9) o += label(x, y + 17, a.ident || a.name, COL.local);
     }
   }
+  if (layerOn('th')) o += threatSvg(px, (c, km) => gridCircle(c, km * 2));
   if (layerOn('shp')) for (const s of SHP() || []) o += shape(s, px);
   for (const l of LNS()) {
     const k = l.kind || 'line';

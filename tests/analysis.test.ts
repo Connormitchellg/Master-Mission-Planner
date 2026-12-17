@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GEN_HI, GEN_LO, activeModes, ccAt, curPreset, fireLib, genericPreset, maxKm, tofAt, type FireMode } from '../client/src/analysis/firemodes';
 import { lowestLos, shotNumbers, type ProfileSample } from '../client/src/analysis/los';
-import { curThreats, genericThreats, presetGroup, presetRange, thRange, threatLib } from '../client/src/analysis/threats';
+import { curThreats, genericThreats, presetGroup, presetRange, threatLib } from '../client/src/analysis/threats';
 import { viewshed } from '../client/src/analysis/viewshed';
 
 describe('fire modes', () => {
@@ -96,16 +96,15 @@ describe('line of sight', () => {
 });
 
 describe('threat ranges', () => {
-  it('SAM max effective, ADA tactical x 1.25', () => {
-    expect(thRange('SA-8')).toBe(10);
-    expect(thRange('ZSU 23-4')).toBe(3.13);
-    expect(thRange('Unknown')).toBeNull();
+  it('generic threat preset holds four systems; MANPAD 6 km, the rest filler', () => {
+    const g = genericThreats(), all = g.groups.flatMap(x => x.items);
+    expect(all.map(t => t.name)).toEqual(['Long range SAM', 'Short range SAM', 'MANPAD', 'ADA']);
+    expect(presetRange(g, 'MANPAD')).toBe(6);
+    expect(all.filter(t => t.gen).map(t => t.name)).toEqual(['Long range SAM', 'Short range SAM', 'ADA']);
+    expect(presetGroup(g, 'Short range SAM')).toBe('SAM');
+    expect(presetRange(g, 'SA-8')).toBeNull();
   });
-  it('generic threat preset is the JFIRE list; saved presets are looked up by name', () => {
-    const g = genericThreats();
-    expect(g.groups.map(x => x.name)).toEqual(['SAM', 'ADA']);
-    expect(presetRange(g, 'ZSU 23-4')).toBe(3.13);
-    expect(presetGroup(g, 'SA-8')).toBe('SAM');
+  it('saved presets are looked up by name', () => {
     const doc: any = {};
     const lib = threatLib(doc);
     lib.presets.push({ id: 'x', name: 'Range', groups: [{ id: 'm', name: 'MANPADS', items: [{ name: 'SA-18', km: 6 }] }] });
