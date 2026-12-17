@@ -1,7 +1,8 @@
 /* Builds and upgrades the planner document, including data saved by the single-file OAD Builder
    (browser storage keys oadbuilder.v2 / v3 / v4). */
 import { DEF, MK, INH, DEFAULT_MASTER_NAME } from './defaults';
-import type { Master, PlannerDoc, Scope } from './types';
+import type { LocalPoint, Master, PlannerDoc, Scope } from './types';
+import { SOCAL_AIRFIELDS } from './localSeed';
 
 const dc = <T>(o: T): T => (o == null ? o : JSON.parse(JSON.stringify(o)));
 
@@ -70,8 +71,18 @@ export function buildDoc(src: LegacyStorage, now: number = Date.now()): PlannerD
     for (const m of DB.masters) { clearSamples(m); for (const x of m.missions) clearSamples(x); }
     DB.mig6 = 1;
   }
+  if (!DB.mig7) {
+    if (!DB.local) DB.local = seedLocal();
+    DB.mig7 = 1;
+  }
+  if (!DB.local) DB.local = [];
   if (!DB.masters.some(m => m.id === DB!.cm)) DB.cm = DB.masters[0].id;
   return DB;
+}
+
+/** Local points library seed: Southern California airfields. */
+export function seedLocal(): LocalPoint[] {
+  return SOCAL_AIRFIELDS.map(([ident, name, type, lat, lon, elev], i) => ({ id: 'af' + i, ident, name, type, lat, lon, elev }));
 }
 
 /** Copy of a mission for another master mission: its own overlays and slides, and the info blocks

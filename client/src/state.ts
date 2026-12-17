@@ -3,7 +3,7 @@
 import { DEF, MK, INH, VK } from './data/defaults';
 import { buildDoc, fixSlides } from './data/migrate';
 import { saveDoc, saveOnExit } from './data/api';
-import type { OverlayLine, OverlayPoint, PlannerDoc, Scope, Slide } from './data/types';
+import type { OverlayLine, OverlayPoint, OverlayShape, PlannerDoc, Scope, Slide } from './data/types';
 import { dc } from './lib/dom';
 
 export const S: Record<string, any> = {};
@@ -27,9 +27,10 @@ export const oadOf = (sl: Slide | null): Slide | null =>
 export const curSlide = (): Slide => slideNow() || ({ type: 'oad' } as Slide);
 export function syncFrame(): void { const b = oadOf(slideNow()); S.frame = b ? b.frame : null; }
 
-/** Every mission has only its own overlays. */
-export const PTS = (): OverlayPoint[] => S.points;
+/** Every mission has only its own overlays. Points without a position (added on the Data page, no grid yet) are not drawn. */
+export const PTS = (): OverlayPoint[] => (S.points as OverlayPoint[]).filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lon));
 export const LNS = (): OverlayLine[] => S.lines;
+export const SHP = (): OverlayShape[] => S.shapes;
 
 export function loadScope(): void {
   const M = curM();
@@ -41,6 +42,9 @@ export function loadScope(): void {
   }
   if (!S.points) S.points = [];
   if (!S.lines) S.lines = [];
+  if (!S.shapes) S.shapes = [];
+  if (!S.brief) S.brief = {};
+  if (!S.rows) S.rows = {};
   if (!S.vis) S.vis = {};
   if (!S.els) S.els = {};
   if (!S.data) S.data = dc(DEF.data);

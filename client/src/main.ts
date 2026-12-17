@@ -14,6 +14,8 @@ import { initSlides, renderMBar, renderStart, setScope, openScope } from './slid
 import { initTransfer } from './io/transfer';
 import { initHM } from './oad/hamap';
 import { initSlap } from './slides/slap';
+import { initData, openData } from './datapage/datapage';
+import { openOAD } from './oad/page';
 import * as page from './oad/page';
 import { demLoad, demAt } from './terrain/dem';
 import { ipHdg } from './oad/overlays';
@@ -38,13 +40,16 @@ async function start(): Promise<void> {
   initHM();
   initSlap();
   initTransfer();
+  initData();
+  $('vdata').onclick = () => openData('viewer', drawViewerGrid);
+  $('odata').onclick = () => openData('oad', openOAD);
   renderMBar();
   renderStart();
   for (const p of PTS()) if (p.elev == null || p.elev === '…') fetchElev(p);
   drawViewerGrid();
   /* test hook */
   (window as any).__oad = {
-    vsResult, demLoad, demAt, fpResult, setScope, openScope, ipHdg, mgrsStr, VSC,
+    vsResult, demLoad, openData, demAt, fpResult, setScope, openScope, ipHdg, mgrsStr, VSC,
     P: page.P, LL: page.LL, showOAD: page.showOAD,
     get PW() { return page.PW; }, get PH() { return page.PH; }, get PS() { return page.PS; }, get omap() { return page.omap; },
     get S() { return S; }, get DB() { return DB; },

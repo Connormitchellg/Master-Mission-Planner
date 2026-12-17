@@ -2,7 +2,7 @@
 
 export const DEF = {
   center: [33.16, -114.97] as [number, number], zoom: 13, snap: true, vbase: 'clarity', isrc: 'clarity', gkey: '', obase: 'topo',
-  frame: null, points: [], lines: [], els: {}, vis: {}, pw: 6, pt: 8,
+  frame: null, points: [], lines: [], shapes: [], brief: {}, rows: {}, els: {}, vis: {}, pw: 6, pt: 8,
   comm: Array.from({ length: 4 }, () => ['', '', '', '', '']),
   stack: Array.from({ length: 6 }, () => ['', '']),
   tpl: 'TPL',
@@ -10,10 +10,10 @@ export const DEF = {
 } as Record<string, any>;
 
 /** Keys stored per master mission / mission. */
-export const MK = ['comm', 'stack', 'tpl', 'data', 'points', 'lines', 'els', 'vis', 'pw', 'pt', 'cint', 'cidx', 'mvOver', 'mvVal', 'bscale', 'sscale', 'obase', 'tone', 'slides', 'slide'];
+export const MK = ['comm', 'stack', 'tpl', 'data', 'points', 'lines', 'shapes', 'brief', 'rows', 'els', 'vis', 'pw', 'pt', 'cint', 'cidx', 'mvOver', 'mvVal', 'bscale', 'sscale', 'obase', 'tone', 'slides', 'slide'];
 /** Info blocks a mission inherits from its master mission until made mission-specific. */
 export const INH = ['comm', 'stack', 'tpl', 'data'];
 /** Map-view keys stored once for the whole document. */
-export const VK = ['center', 'zoom', 'snap', 'fgw', 'fgh', 'fcen', 'vbase', 'isrc', 'gkey', 'sua', 'map'];
+export const VK = ['center', 'zoom', 'snap', 'fgw', 'fgh', 'fcen', 'vbase', 'isrc', 'gkey', 'sua', 'map', 'ml'];
 
 export const DEFAULT_MASTER_NAME = 'Generic Road to War';
