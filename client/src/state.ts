@@ -5,6 +5,7 @@ import { buildDoc, fixSlides } from './data/migrate';
 import { saveDoc, saveOnExit } from './data/api';
 import type { OverlayLine, OverlayPoint, OverlayShape, PlannerDoc, Scope, Slide } from './data/types';
 import { dc } from './lib/dom';
+import { syncRoutes } from './data/routes';
 
 export const S: Record<string, any> = {};
 export let DB: PlannerDoc;
@@ -49,6 +50,7 @@ export function loadScope(): void {
   if (!S.els) S.els = {};
   if (!S.data) S.data = dc(DEF.data);
   for (const k of ['comm', 'stack', 'tpl']) if (S[k] == null) S[k] = dc(DEF[k]);
+  syncRoutes(S.points, S.lines);
   syncFrame();
 }
 
@@ -64,6 +66,7 @@ function writeView(): void {
   DB.view = view;
 }
 export function save(): void {
+  syncRoutes(S.points || [], S.lines || []);
   syncBack();
   clearTimeout(saveT);
   saveT = setTimeout(() => { writeView(); saveDoc(DB); }, 250);

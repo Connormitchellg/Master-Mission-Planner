@@ -9,6 +9,7 @@
 import type { DataRow, LineKind, OverlayLine, OverlayPoint, PointKind, Scope } from './types';
 import { gridOf, mgrsStr, parseLoc, parseLocNear, type LatLon } from '../lib/mgrs';
 import { parseWindows, fmtWindow } from '../analysis/flow';
+import { routeText, routePointAt, newWaypoint, syncRoutes } from './routes';
 
 export type FieldType = 'text' | 'area' | 'time' | 'date' | 'num' | 'grid' | 'grids' | 'enum' | 'windows';
 
@@ -96,9 +97,10 @@ export const BRIEF: SectionDef[] = [
       R('phases', 'Scheme of maneuver', 'phase', [C('name', 'Phase'), C('desc', 'Description'), C('trig', 'Trigger'), C('start', 'Start', 'time'), C('end', 'End', 'time')]),
       {
         id: 'assets', label: 'Air assets', item: 'asset', src: { k: 'rows' }, cards: { group: 'cat' }, cols: [
-          { ...C('cat', 'Category', 'enum', ASSET_CATS), def: 'Tasked' }, C('cs', 'C/S'), C('num', 'No.'), C('type', 'Type'), C('role', 'Role'), C('ord', 'Ordnance'),
-          { ...C('status', 'Status', 'enum', ASSET_STATUS), def: 'Notional' }, C('tos', 'Windows', 'windows'), C('alert', 'Alert'), C('loc', 'Location'),
-          C('play', 'Playtime'), C('freq', 'Freq'), { ...C('route', 'Route / IP'), ref: 'route' }, { ...C('ha', 'HA / BP'), ref: 'acm' }, C('altb', 'Alt block'), C('cap', 'Capabilities'),
+          { ...C('cat', 'Category', 'enum', ASSET_CATS), def: 'Tasked' }, C('cs', 'C/S'), C('num', 'No.'), C('type', 'Type'), C('role', 'Role'),
+          { ...C('status', 'Status', 'enum', ASSET_STATUS), def: 'Notional' }, C('play', 'Playtime'), C('freq', 'Freq'),
+          C('ord', 'Ordnance'), C('tos', 'Windows', 'windows'), { ...C('route', 'Route / IP'), ref: 'route' }, { ...C('ha', 'HA / BP'), ref: 'acm' }, C('altb', 'Alt block'),
+          C('alert', 'Alert'), C('loc', 'Location'), C('cap', 'Capabilities'),
         ],
       },
       R('jtacs', 'JTACs and key players', 'player', [C('role', 'Role'), C('cs', 'C/S'), C('net', 'Net'), C('color', 'Color'), C('grid', 'Location', 'grid')]),
@@ -126,7 +128,7 @@ export const BRIEF: SectionDef[] = [
       TM('man', 'Man up'), TM('start', 'Start'), TM('checkin', 'Check-in'), TM('takeoff', 'Takeoff'), TM('ddt', 'Drop dead time'),
       A('bump', 'Bump plan, delays, straggle'), T('arm', 'Arming / de-arming'), T('form', 'Formation'), T('light', 'Lighting'), T('fence', 'FENCE check'),
       A('imc', 'IMC departure'),
-      { id: 'routes', label: 'Routes', item: 'route', cols: [C('name', 'Name'), C('rtype', 'Type', 'enum', ['Ingress', 'Egress', 'Alternate', 'Other']), C('alt', 'Altitude'), C('spd', 'Airspeed'), C('grids', 'Grids', 'grids')], src: { k: 'lines', kind: 'route' } },
+      { id: 'routes', label: 'Routes', item: 'route', cols: [C('name', 'Name'), C('rtype', 'Type', 'enum', ['Ingress', 'Egress', 'Alternate', 'Other']), C('alt', 'Altitude'), C('spd', 'Airspeed'), C('grids', 'Waypoints', 'grids')], src: { k: 'lines', kind: 'route' } },
       { id: 'points', label: 'Waypoints, IPs, OPs, LZs', item: 'point', cols: [C('kind', 'Type', 'enum', POINT_TYPES), ...PT_COLS], src: { k: 'points', kinds: POINT_TYPES } },
       A('hazards', 'Route hazards'), T('wpncond', 'Weapons condition, ASE'), A('wpnchk', 'Weapons checks'),
       T('goggle', 'Goggle / degoggle'), T('power', 'Power checks, critical fuel'), A('evasive', 'Evasive actions, rendezvous, downed aircraft'),
@@ -208,8 +210,8 @@ export function listItems(sc: Scope, L: ListDef): Item[] {
 
 const placed = (p: { lat: number; lon: number }): boolean => Number.isFinite(p.lat) && Number.isFinite(p.lon);
 
-/** Text shown for one cell. */
-export function getCell(L: ListDef, it: Item, c: ColDef): string {
+/** Text shown for one cell. sc: the scope, for route waypoints. */
+export function getCell(L: ListDef, it: Item, c: ColDef, sc?: Scope): string {
   const s = L.src;
   if (s.k === 'grid') return (it as string[])[+c.id] ?? '';
   if (s.k === 'rows') return (it as DataRow)[c.id] || c.def || '';
@@ -222,7 +224,7 @@ export function getCell(L: ListDef, it: Item, c: ColDef): string {
     return v == null ? '' : String(v);
   }
   const l = it as OverlayLine;
-  if (c.id === 'grids') return l.pts.map(q => gridOf(q[0], q[1])).join('\n');
+  if (c.id === 'grids') return l.wp && sc ? routeText(l, sc.points || []) : l.pts.map(q => gridOf(q[0], q[1])).join('\n');
   const v = (l as any)[c.id];
   return v == null ? '' : String(v);
 }
@@ -234,10 +236,10 @@ export function readGrid(v: string, near: LatLon | null): LatLon | null {
   return parseLoc(t) || (near ? parseLocNear(t, near) : null);
 }
 
-export interface SetResult { ok: boolean; moved?: boolean; err?: string }
+export interface SetResult { ok: boolean; moved?: boolean; err?: string; /** Waypoints created. */ made?: OverlayPoint[] }
 
 /** Writes one cell. Grids that do not parse are refused. moved: a point's position changed. */
-export function setCell(L: ListDef, it: Item, c: ColDef, v: string, near: LatLon | null): SetResult {
+export function setCell(L: ListDef, it: Item, c: ColDef, v: string, near: LatLon | null, sc?: Scope, newId?: () => string): SetResult {
   const s = L.src;
   if (s.k === 'grid') { (it as string[])[+c.id] = v; return { ok: true }; }
   if (s.k === 'rows') {
@@ -283,6 +285,24 @@ export function setCell(L: ListDef, it: Item, c: ColDef, v: string, near: LatLon
     return { ok: true };
   }
   const l = it as OverlayLine;
+  if (c.id === 'grids' && l.kind === 'route' && sc && newId) {
+    /* each line names a point (number or name) or gives a grid for a new waypoint */
+    const pts = sc.points || (sc.points = []), ids: string[] = [], made: OverlayPoint[] = [];
+    for (const t of v.split(/[\n;]+/).map(x => x.trim()).filter(Boolean)) {
+      const u = t.toUpperCase().replace(/\s+/g, ' '), w0 = u.split(' ')[0];
+      const p = pts.find(q => q.num.toUpperCase() === w0 && (u === w0 || u === `${q.num} ${q.name}`.toUpperCase().replace(/\s+/g, ' ')))
+        || pts.find(q => q.name.toUpperCase().replace(/\s+/g, ' ') === u);
+      if (p) { ids.push(p.id); continue; }
+      const r = readGrid(t, near);
+      if (!r) { for (const m of made) pts.splice(pts.indexOf(m), 1); return { ok: false, err: 'Invalid waypoint: ' + t }; }
+      const q = routePointAt(pts, r) || newWaypoint(pts, r, newId());
+      if (ids[ids.length - 1] !== q.id) ids.push(q.id);
+      if (!made.includes(q) && q.elev === null) made.push(q);
+    }
+    l.wp = ids;
+    syncRoutes(pts, [l]);
+    return { ok: true, moved: true, made };
+  }
   if (c.id === 'grids') {
     const out: LatLon[] = [];
     for (const t of v.split(/[\n;]+/).map(x => x.trim()).filter(Boolean)) {

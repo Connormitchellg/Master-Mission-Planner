@@ -12,6 +12,7 @@ import { settle } from './blocks';
 import { addFP, pickFor } from '../slides/elevation';
 import { addVP, VS_ADD } from '../slides/coverage';
 import { addHmPoint, hmReadout, HM_ADD } from './hamap';
+import { routePoints } from '../data/routes';
 
 export interface AddMode { kind?: string; /** Place this existing (unplaced) point. */ pid?: string; line?: LineStyle; lk?: LineKind; shape?: ShapeKind }
 export interface Draft { style: LineStyle; lk: LineKind; pts: LatLon[]; cur?: [number, number] }
@@ -146,7 +147,8 @@ export function ptEditor(): void {
     if (k === 'pl') return head('PL', `<input data-f="lname" value="${esc(l.name)}" placeholder="Name" style="flex:1">`) + gridsBox(l) + '</div>';
     if (k === 'route') return head('RTE', `<input data-f="lname" value="${esc(l.name)}" placeholder="Name" style="flex:1"><select data-f="rtype">${['Ingress', 'Egress', 'Alternate', 'Other'].map(o => `<option ${l.rtype === o ? 'selected' : ''}>${o}</option>`).join('')}</select>`)
       + `<div class="r"><span class="lb">Alt</span><input data-f="ralt" value="${esc(l.alt || '')}" style="flex:1"><span class="lb">Speed</span><input data-f="rspd" value="${esc(l.spd || '')}" style="flex:1"></div>`
-      + `<div class="r">${styleSel(l.style)}<label class="lb" style="display:flex;gap:4px;align-items:center"><input type="checkbox" data-f="arrow" ${l.arrow ? 'checked' : ''}> Arrow</label></div>` + gridsBox(l) + '</div>';
+      + `<div class="r">${styleSel(l.style)}<label class="lb" style="display:flex;gap:4px;align-items:center"><input type="checkbox" data-f="arrow" ${l.arrow ? 'checked' : ''}> Arrow</label></div>`
+      + (l.wp ? `<div class="r"><span class="lb">${esc(routePoints(l, S.points, true).map(p => p.num).join(' - ') || 'No waypoints')}</span></div>` : gridsBox(l)) + '</div>';
     return head('LINE', styleSel(l.style) + `<input data-f="lname" value="${esc(l.name)}" placeholder="Label" style="flex:1">`)
       + `<div class="r"><label class="lb" style="display:flex;gap:4px;align-items:center"><input type="checkbox" data-f="arrow" ${l.arrow ? 'checked' : ''}> Arrow</label><span class="lb" style="margin-left:6px">Label at</span><select data-f="lpos"><option value="start" ${l.lpos === 'start' ? 'selected' : ''}>Start</option><option value="mid" ${l.lpos === 'mid' ? 'selected' : ''}>Middle</option><option value="end" ${l.lpos === 'end' ? 'selected' : ''}>End</option></select></div>
       <div class="r"><textarea data-f="lbox" placeholder="Data box">${esc(l.box || '')}</textarea></div>` + gridsBox(l) + '</div>';
@@ -161,7 +163,7 @@ export function ptEditor(): void {
     const its: Array<OverlayPoint | OverlayLine | OverlayShape> = lk ? [...(k === 'L' ? SHP() : []), ...LNS().filter(l => (l.kind || 'line') === lk)] : (S.points as OverlayPoint[]).filter(p => p.kind === k).sort((a, b) => numOf(a) - numOf(b));
     const tools = k === 'L'
       ? `<div class="btns"><button data-addl="solid">+ Solid</button><button data-addl="dashed">+ Dashed</button><button data-addl="dotted">+ Dotted</button></div><div class="btns"><button data-adds="rect">+ Square</button><button data-adds="circle">+ Circle</button><button data-adds="cross">+ Cross</button></div>`
-      : k === 'R' ? `<div class="btns"><button data-addl="dashed" data-lk="route">+ Route</button></div>`
+      : k === 'R' ? ''
       : k === 'PL' ? `<div class="btns"><button data-addl="solid" data-lk="pl">+ Phase line</button></div>`
       : `<div class="btns"><button data-addk="${k}">+ Place on OAD</button></div><div class="r" style="display:flex;gap:4px;margin:0 0 6px"><input data-gin="${k}" placeholder="Grid" style="flex:1;min-width:0;padding:3px 6px;font-size:12.5px"><button data-gadd="${k}" style="padding:3px 8px;font-size:12.5px">Add</button></div>`;
     return `<details class="grp" data-g="${k}" ${GOPEN[k] ? 'open' : ''}><summary>${t}<span class="ct">${its.length || ''}</span></summary><div class="gb">${tools}${its.map(it => 'pts' in it ? lcard(it as OverlayLine) : lk ? scard(it as OverlayShape) : card(it as OverlayPoint)).join('')}</div></details>`;

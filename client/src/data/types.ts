@@ -55,6 +55,8 @@ export interface OverlayLine {
   box?: string;
   bx?: number;
   by?: number;
+  /** Routes: waypoint ids in order; pts follows these points. */
+  wp?: string[];
   /** Routes: type, altitude, airspeed. */
   rtype?: string;
   alt?: string;
@@ -256,4 +258,6 @@ export interface PlannerDoc {
   mig7?: number;
   /** Missions own every info block (no live master values); master-copied items tagged. */
   mig8?: number;
+  /** Routes built from waypoints. */
+  mig9?: number;
 }

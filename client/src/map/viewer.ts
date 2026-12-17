@@ -8,6 +8,7 @@ import { mkTiles, resetGoogleSession } from './tiles';
 import { gridLines, along, mapProj, gridNorthAng } from './grid';
 import { initViewerAirspace } from '../oad/airspace';
 import { drawMapLayers, initMapLayers } from './layers';
+import { initRouteTool } from './routeTool';
 import { openOAD } from '../oad/page';
 import { show } from '../lib/dom';
 import type { Frame, Slide } from '../data/types';
@@ -241,4 +242,5 @@ export function initViewer(): void {
   };
   initViewerAirspace(map);
   initMapLayers(drawViewerGrid);
+  initRouteTool(map, drawViewerGrid);
 }

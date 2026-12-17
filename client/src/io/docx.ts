@@ -41,9 +41,9 @@ function fieldXml(sc: Scope, f: FieldDef): string {
 const CELL_BORDER = '<w:tcBorders><w:top w:val="single" w:sz="4" w:color="999999"/><w:left w:val="single" w:sz="4" w:color="999999"/><w:bottom w:val="single" w:sz="4" w:color="999999"/><w:right w:val="single" w:sz="4" w:color="999999"/></w:tcBorders>';
 
 /** One list item: a small label / value table inside a repeating section item. */
-function itemXml(L: ListDef, it: Item | null, id: string, n: number): string {
+function itemXml(sc: Scope, L: ListDef, it: Item | null, id: string, n: number): string {
   const rows = L.cols.map(c => {
-    const v = it ? getCell(L, it, c) : '';
+    const v = it ? getCell(L, it, c, sc) : '';
     return `<w:tr><w:tc><w:tcPr><w:tcW w:w="1350" w:type="dxa"/>${CELL_BORDER}<w:shd w:val="clear" w:color="auto" w:fill="E6E6E6"/></w:tcPr>${label(c.label)}</w:tc>`
       + `<w:tc><w:tcPr><w:tcW w:w="3550" w:type="dxa"/>${CELL_BORDER}</w:tcPr>${sdt('c:' + c.id, c.label, paras(v, 'FieldValue'))}</w:tc></w:tr>`;
   }).join('');
@@ -54,7 +54,7 @@ function itemXml(L: ListDef, it: Item | null, id: string, n: number): string {
 
 function listXml(sc: Scope, L: ListDef): string {
   const its = listItems(sc, L);
-  const body = its.length ? its.map((it, i) => itemXml(L, it, Array.isArray(it) ? '' : itemId(sc, L, it), i + 1)).join('') : itemXml(L, null, '', 1);
+  const body = its.length ? its.map((it, i) => itemXml(sc, L, it, Array.isArray(it) ? '' : itemId(sc, L, it), i + 1)).join('') : itemXml(sc, L, null, '', 1);
   return `<w:p><w:pPr><w:pStyle w:val="ListHead"/></w:pPr><w:r><w:t xml:space="preserve">${x(L.label)}</w:t></w:r></w:p>`
     + sdt('l:' + L.id, L.label, body, `<w15:repeatingSection><w15:sectionTitle w15:val="${x(L.item)}"/></w15:repeatingSection>`);
 }
@@ -190,7 +190,7 @@ export interface ApplyResult { fields: number; items: number; errors: string[]; 
 /** Writes parsed values into the scope. Lists in the file replace the scope's lists: items keep their
     ids where the file still has them, new items are added, items missing from the file are removed. */
 export function applyDocx(sc: Scope, p: ParsedDocx, near: LatLon | null, newId: () => string): ApplyResult {
-  const res: ApplyResult = { fields: 0, items: 0, errors: [], moved: [] };
+  const res: ApplyResult = { fields: 0, items: 0, errors: [], moved: [] }, made = new Set<Item>();
   for (const [id, v] of Object.entries(p.fields)) {
     const f = FIELDS[id];
     if (getField(sc, f) !== v) { setField(sc, f, v); res.fields++; }
@@ -211,14 +211,15 @@ export function applyDocx(sc: Scope, p: ParsedDocx, near: LatLon | null, newId: 
       used.add(it);
       for (const c of L.cols) {
         const v = r.cells[c.id];
-        if (v === undefined || getCell(L, it, c) === v) continue;
-        const s = setCell(L, it, c, v, near);
+        if (v === undefined || getCell(L, it, c, sc) === v) continue;
+        const s = setCell(L, it, c, v, near, sc, newId);
+        if (s.made) for (const m of s.made) { res.moved.push(m); made.add(m); }
         if (!s.ok) res.errors.push(`${L.label}: ${s.err || v}`);
         if (s.moved && L.src.k === 'points') res.moved.push(it);
       }
       res.items++;
     }
-    for (const o of old) if (!used.has(o)) removeItem(sc, L, o);
+    for (const o of old) if (!used.has(o) && !made.has(o)) removeItem(sc, L, o);
   }
   return res;
 }

@@ -5,6 +5,8 @@ import { S, DB, PTS, LNS, SHP, save } from '../state';
 import { $, esc, pathD } from '../lib/dom';
 import { ll2utm, utm2ll, type LatLon } from '../lib/mgrs';
 import type { OverlayPoint, OverlayShape } from '../data/types';
+import { syncRoutes } from '../data/routes';
+import { routeToolSvg } from './routeTool';
 
 export const LAYERS: Record<string, string> = { acm: 'ACMs', route: 'Routes', pl: 'Phase lines', pts: 'Points', shp: 'Shapes', local: 'Local points' };
 
@@ -41,6 +43,7 @@ export function drawMapLayers(map: L.Map): string {
   const px = (ll: LatLon): [number, number] => { const p = map.latLngToContainerPoint(ll); return [p.x, p.y]; };
   const z = map.getZoom(), sz = map.getSize(), on = (x: number, y: number, m = 60) => x > -m && y > -m && x < sz.x + m && y < sz.y + m;
   let o = '';
+  syncRoutes(S.points, S.lines);
   if (layerOn('local') && z >= 7) {
     for (const a of DB.local || []) {
       if (!Number.isFinite(a.lat)) continue;
@@ -72,7 +75,7 @@ export function drawMapLayers(map: L.Map): string {
     if (!layerOn(acm ? 'acm' : 'pts')) continue;
     o += point(p, px);
   }
-  return o;
+  return o + routeToolSvg(px, layerOn('pts'));
 }
 
 function shape(s: OverlayShape, px: (ll: LatLon) => [number, number]): string {

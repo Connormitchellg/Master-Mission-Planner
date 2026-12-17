@@ -14,7 +14,7 @@ const stroke = (color: string, width: number, dash: Stroke['dash'] = 'solid'): S
 export const FLOW_COLORS = { actual: '00B050', notional: '0000FF', tank: '7030A0', tos: 'ED7D31', tosLine: 'FFC000' };
 
 /** Layout, page pixels. */
-const LX = 95, LW = 170, PX0 = 290, PX1 = 930, RX1 = 960, HY = 212, RY0 = 244, RYMAX = 735, RHMAX = 56, RHMIN = 40;
+const LX = 50, LW = 225, PX0 = 300, PX1 = 930, RX1 = 960, HY = 212, RY0 = 244, RYMAX = 735, RHMAX = 56, RHMIN = 40;
 
 export interface FlowAsset {
   id: string;
@@ -60,7 +60,7 @@ const textW = (t: string, pt: number): number => t.length * pt * PT * 0.56;
 function legend(): Node[] {
   const box = (y: number, t: string): Node => ({ k: 'box', x: 55, y, w: 66, h: 20, rot: 0, fill: { color: 'FFFFFF', transparency: 0 }, line: stroke('000000', 0.75), name: t, text: { paras: [para([run(t, 7)])], valign: 'middle', inset: [2, 0, 2, 0] } });
   const bar = (y: number, c: string, name: string): Node => ({ k: 'path', segs: [{ t: 'M', p: [48, y] }, { t: 'L', p: [124, y] }], line: stroke(c, 4.5), name });
-  return [box(170, 'ACTUAL'), bar(196, FLOW_COLORS.actual, 'Actual'), box(208, 'NOTIONAL'), bar(234, FLOW_COLORS.notional, 'Notional'), bar(241, FLOW_COLORS.tank, 'Notional tanker')];
+  return [box(128, 'ACTUAL'), bar(154, FLOW_COLORS.actual, 'Actual'), box(170, 'NOTIONAL'), bar(196, FLOW_COLORS.notional, 'Notional'), bar(203, FLOW_COLORS.tank, 'Notional tanker')];
 }
 
 /** Flow pages. title: shapes of the slide title; tos in axis minutes. */

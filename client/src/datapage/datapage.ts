@@ -44,7 +44,7 @@ function fieldHtml(f: FieldDef): string {
 }
 
 function cellHtml(L: ListDef, it: Item, c: ColDef, id: string): string {
-  const v = getCell(L, it, c), a = `data-l="${L.id}" data-i="${esc(id)}" data-c="${c.id}"`;
+  const v = getCell(L, it, c, S as any), a = `data-l="${L.id}" data-i="${esc(id)}" data-c="${c.id}"`;
   if (c.type === 'enum') {
     const names = L.src.k === 'points' && c.id === 'kind' ? POINT_NAMES : null;
     return `<select ${a}>${L.src.k === 'rows' && !c.def ? '<option value=""></option>' : ''}${c.opts!.map(o => `<option value="${esc(o)}" ${o === v ? 'selected' : ''}>${esc(names ? names[o] : o)}</option>`).join('')}</select>`;
@@ -147,9 +147,10 @@ function cellEdit(t: HTMLInputElement, commit: boolean): void {
   if (!it) return;
   const deferred = c.type === 'grid' || c.type === 'grids' || c.type === 'enum' || (L.src.k !== 'rows' && L.src.k !== 'grid' && (c.id === 'name' || c.id === 'num' || c.id === 'size'));
   if (deferred !== commit) return;
-  const r = setCell(L, it, c, t.value, nearPoint());
-  if (!r.ok) { flash(r.err || 'Invalid value.'); t.value = getCell(L, it, c); return; }
-  if (commit && c.type !== 'grids') t.value = getCell(L, it, c);
+  const r = setCell(L, it, c, t.value, nearPoint(), S as any, uid);
+  if (!r.ok) { flash(r.err || 'Invalid value.'); t.value = getCell(L, it, c, S as any); return; }
+  if (commit && (c.type !== 'grids' || r.made)) t.value = getCell(L, it, c, S as any);
+  if (r.made && r.made.length) { for (const p of r.made) fetchElev(p); renderList('points'); }
   if (r.moved && L.src.k === 'points') { const p = it as OverlayPoint; t.classList.toggle('need', !Number.isFinite(p.lat)); if (Number.isFinite(p.lat)) fetchElev(p); }
   save();
   if (c.id === 'kind' || (L.cards && c.id === L.cards.group)) renderList(L.id);

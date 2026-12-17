@@ -3,6 +3,7 @@
 import { DEF, MK, INH, DEFAULT_MASTER_NAME } from './defaults';
 import type { LocalPoint, Master, PlannerDoc, Scope } from './types';
 import { SOCAL_AIRFIELDS } from './localSeed';
+import { routeToWaypoints } from './routes';
 
 const dc = <T>(o: T): T => (o == null ? o : JSON.parse(JSON.stringify(o)));
 
@@ -74,6 +75,13 @@ export function buildDoc(src: LegacyStorage, now: number = Date.now()): PlannerD
   if (!DB.mig7) {
     if (!DB.local) DB.local = seedLocal();
     DB.mig7 = 1;
+  }
+  if (!DB.mig9) {
+    for (const m of DB.masters) for (const x of [m, ...m.missions]) {
+      if (!x.points) x.points = [];
+      for (const l of x.lines || []) if (l.kind === 'route' && l.pts && l.pts.length) routeToWaypoints(l, x.points);
+    }
+    DB.mig9 = 1;
   }
   if (!DB.mig8) {
     for (const m of DB.masters) for (const x of m.missions) { ownBlocks(x, m); tagFromMaster(x, m); }

@@ -18,6 +18,10 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--acc);outline-off
 #q{width:250px}
 #map{position:absolute;left:0;right:0;top:52px;bottom:0;background:#222}
 #vgrid{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:450}
+#vgrid .vh{pointer-events:auto;cursor:move}
+#vgrid .vh.pick{cursor:pointer}
+#map.routing.leaflet-container{cursor:crosshair}
+#vroute.on{background:var(--acc);color:#04121f}
 #frame{position:absolute;border:2px solid #ffd400;pointer-events:none;z-index:460;transform:translate(-50%,-50%)}
 #frame .h{position:absolute;pointer-events:auto;background:#ffd400;border:1px solid #111;border-radius:3px}
 #frame .h.m{left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;cursor:move;background:rgba(255,212,0,.35);border:2px solid #ffd400}
@@ -251,7 +255,7 @@ table.dt td.x{white-space:nowrap}
 .dcard{display:flex;flex-direction:row-reverse;gap:8px;border:1px solid var(--line);border-radius:6px;padding:8px 6px 10px 10px;margin:0 0 8px;background:var(--ui)}
 .dch{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
 .dch button{padding:2px 8px;background:transparent}
-.dcg{flex:1;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px 10px}
+.dcg{flex:1;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px 10px}
 .dcf{display:flex;flex-direction:column;gap:2px;min-width:0}
 .dcf.wide{grid-column:span 2}
 .dcf label{color:var(--mute);font-size:11.5px}
