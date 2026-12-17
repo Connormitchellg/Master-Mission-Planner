@@ -8,6 +8,7 @@ import { initPage } from './oad/page';
 import { initBlocks } from './oad/blocks';
 import { initEditors } from './oad/editors';
 import { initOverlayEditor, fetchElev } from './oad/overlayEditor';
+import { initVisible } from './oad/visible';
 import { initElevation, fpResult } from './slides/elevation';
 import { initCoverage, vsResult, VSC, vsEditor } from './slides/coverage';
 import { initThreatLib } from './slides/threatLib';
@@ -36,6 +37,7 @@ async function start(): Promise<void> {
   initEditors();
   initBlocks();
   initOverlayEditor();
+  initVisible();
   initSlides();
   initElevation();
   initCoverage();

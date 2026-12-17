@@ -157,6 +157,8 @@ export interface Slide {
   lg?: LatLon;
   /** OAD slides: HA heat map. */
   hm?: HaMap;
+  /** OAD slides: waypoints and routes shown (true) or hidden (false) by hand, by id. Others show when in the frame. */
+  show?: Record<string, boolean>;
   /** SLAP slides. */
   slap?: SlapData;
 }
