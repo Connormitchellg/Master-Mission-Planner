@@ -13,7 +13,7 @@ import { addFP, pickFor } from '../slides/elevation';
 import { addVP, VS_ADD } from '../slides/coverage';
 import { addHmPoint, hmReadout, HM_ADD } from './hamap';
 
-export interface AddMode { kind?: string; line?: LineStyle; lk?: LineKind; shape?: ShapeKind }
+export interface AddMode { kind?: string; /** Place this existing (unplaced) point. */ pid?: string; line?: LineStyle; lk?: LineKind; shape?: ShapeKind }
 export interface Draft { style: LineStyle; lk: LineKind; pts: LatLon[]; cur?: [number, number] }
 
 const LK_NAME: Record<LineKind, string> = { line: 'Line', route: 'Route', pl: 'Phase line' };
@@ -38,7 +38,7 @@ export function setMode(m: AddMode | null): void {
     if (b) { const on = !!m && m.kind === k; b.classList.toggle('on', on); b.textContent = on ? 'Esc to cancel' : HM_ADD[k]; }
   });
   document.querySelectorAll<HTMLElement>('#ed-pts [data-addk]').forEach(b => {
-    const on = !!m && b.dataset.addk === m.kind;
+    const on = !!m && !m.pid && b.dataset.addk === m.kind;
     b.classList.toggle('on', on);
     b.textContent = on ? 'Esc to cancel' : '+ Place on OAD';
   });
@@ -73,6 +73,7 @@ function finishLine(): void {
   save(); ptEditor(); drawPoints();
 }
 
+const placed = (p: OverlayPoint): boolean => Number.isFinite(p.lat) && Number.isFinite(p.lon);
 const SHAPE_NAME: Record<string, string> = { rect: 'Square', circle: 'Circle', cross: 'Cross' };
 const GRP_OF: Record<LineKind, string> = { line: 'L', route: 'R', pl: 'PL' };
 
@@ -119,13 +120,13 @@ function delItem(id: string): void {
 const GRPS: [string, string][] = [['T', 'TRPs'], ['IP', 'IPs'], ['HA', 'HAs'], ['BP', 'BPs'], ['W', 'Waypoints'], ['OP', 'OPs'], ['LZ', 'LZs'], ['R', 'Routes'], ['PL', 'Phase lines'], ['L', 'Shapes']];
 
 export function ptEditor(): void {
-  const n = PTS().length + LNS().length + SHP().length;
+  const n = S.points.length + LNS().length + SHP().length;
   $('ct-pts').textContent = n ? n + ' items' : '';
   const tg = trps();
   const card = (p: OverlayPoint) => {
     let x = `<div class="card${V.sel === p.id ? ' sel' : ''}" data-id="${p.id}">
       <div class="r"><span class="k ${p.kind}">${KN[p.kind]}</span><input data-f="num" value="${esc(p.num)}" style="width:52px" title="Number"><input data-f="name" value="${esc(p.name)}" style="flex:1" title="Name"><button class="x" data-pdel="${p.id}" title="Delete">&times;</button></div>
-      <div class="r"><span class="lb">Grid</span><input class="mono" data-f="grid" value="${gridOf(p.lat, p.lon)}" style="flex:1"><span class="lb">Elev</span><input data-f="elev" value="${typeof p.elev === 'number' ? p.elev : esc(p.elev ?? '')}" style="width:58px"></div>`;
+      <div class="r"><span class="lb">Grid</span><input class="mono${placed(p) ? '' : ' need'}" data-f="grid" value="${placed(p) ? gridOf(p.lat, p.lon) : ''}" placeholder="Grid" style="flex:1">${placed(p) ? '' : `<button data-place="${p.id}" style="padding:2px 7px;font-size:12px">Place</button>`}<span class="lb">Elev</span><input data-f="elev" value="${typeof p.elev === 'number' ? p.elev : esc(p.elev ?? '')}" style="width:58px"></div>`;
     if (p.kind === 'IP') {
       const auto = typeof p.hdg !== 'number';
       x += `<div class="r"><span class="lb">Arrow °M</span><input data-f="hdg" value="${pad3(magOf(ipHdg(p)))}" style="width:52px"><button data-f="auto" class="${auto ? 'on' : ''}" style="padding:2px 7px;font-size:12px" title="Target">Auto</button></div>
@@ -157,7 +158,7 @@ export function ptEditor(): void {
   const lineGrp: Record<string, LineKind> = { R: 'route', PL: 'pl', L: 'line' };
   $('ed-pts').innerHTML = GRPS.map(([k, t]) => {
     const lk = lineGrp[k];
-    const its: Array<OverlayPoint | OverlayLine | OverlayShape> = lk ? [...(k === 'L' ? SHP() : []), ...LNS().filter(l => (l.kind || 'line') === lk)] : PTS().filter(p => p.kind === k).sort((a, b) => numOf(a) - numOf(b));
+    const its: Array<OverlayPoint | OverlayLine | OverlayShape> = lk ? [...(k === 'L' ? SHP() : []), ...LNS().filter(l => (l.kind || 'line') === lk)] : (S.points as OverlayPoint[]).filter(p => p.kind === k).sort((a, b) => numOf(a) - numOf(b));
     const tools = k === 'L'
       ? `<div class="btns"><button data-addl="solid">+ Solid</button><button data-addl="dashed">+ Dashed</button><button data-addl="dotted">+ Dotted</button></div><div class="btns"><button data-adds="rect">+ Square</button><button data-adds="circle">+ Circle</button><button data-adds="cross">+ Cross</button></div>`
       : k === 'R' ? `<div class="btns"><button data-addl="dashed" data-lk="route">+ Route</button></div>`
@@ -172,7 +173,7 @@ const itemOf = (el: HTMLElement): [any, HTMLElement | null] => {
   const c = el.closest('.card') as HTMLElement | null;
   if (!c) return [null, null];
   const id = c.dataset.id;
-  return [PTS().find(p => p.id === id) || LNS().find(l => l.id === id) || SHP().find(x => x.id === id), c];
+  return [(S.points as OverlayPoint[]).find(p => p.id === id) || LNS().find(l => l.id === id) || SHP().find(x => x.id === id), c];
 };
 function ipCard(p: OverlayPoint): void {
   const c = document.querySelector(`#ed-pts [data-id="${p.id}"]`);
@@ -189,6 +190,8 @@ export function initOverlayEditor(): void {
     const b = tg.closest('[data-addk]') as HTMLElement | null, l = tg.closest('[data-addl]') as HTMLElement | null, g = tg.closest('[data-gadd]') as HTMLElement | null;
     if (b) { const k = b.dataset.addk!; if (adding && adding.kind === k) setMode(null); else { if (draft) stopAdd(); setMode({ kind: k }); } }
     if (l) { const k = l.dataset.addl as LineStyle, lk = lkOf(l); if (adding && adding.line === k && (adding.lk || 'line') === lk) stopAdd(); else { if (draft) stopAdd(); setMode({ line: k, lk }); } }
+    const pl = tg.closest('[data-place]') as HTMLElement | null;
+    if (pl) { const p = (S.points as OverlayPoint[]).find(q => q.id === pl.dataset.place); if (p) { if (draft) stopAdd(); setMode({ kind: p.kind, pid: p.id }); } }
     const sb = tg.closest('[data-adds]') as HTMLElement | null;
     if (sb) { const k = sb.dataset.adds as ShapeKind; if (adding && adding.shape === k) setMode(null); else { if (draft) stopAdd(); setMode({ shape: k }); } }
     if (g) {
@@ -222,8 +225,13 @@ export function initOverlayEditor(): void {
     if (!adding || (e.target as HTMLElement).closest('.el')) return;
     const [x, y] = pagePt(e);
     if (draft) { draft.pts.push(LL(x, y)); drawDraft(); return; }
-    const ll = LL(x, y), k = adding.kind!, sk = adding.shape;
+    const ll = LL(x, y), k = adding.kind!, sk = adding.shape, pid = adding.pid;
     setMode(null);
+    if (pid) {
+      const p = (S.points as OverlayPoint[]).find(q => q.id === pid);
+      if (p) { p.lat = ll[0]; p.lon = ll[1]; V.sel = p.id; fetchElev(p); redrawAll(); ptEditor(); }
+      return;
+    }
     if (sk) { addShape(sk, ll[0], ll[1]); return; }
     if (k === 'FP') addFP(ll[0], ll[1]);
     else if (k === 'LP' || k === 'TH') addVP(k, ll[0], ll[1]);
@@ -257,8 +265,8 @@ export function initOverlayEditor(): void {
     const f = t.dataset.f, v = t.value;
     if (f === 'grid') {
       const r = parseLocNear(v, fc!);
-      if (!r) { flash('Invalid grid.'); t.value = gridOf(p.lat, p.lon); return; }
-      p.lat = r[0]; p.lon = r[1]; fetchElev(p); t.value = gridOf(p.lat, p.lon);
+      if (!r) { flash('Invalid grid.'); t.value = placed(p) ? gridOf(p.lat, p.lon) : ''; return; }
+      p.lat = r[0]; p.lon = r[1]; fetchElev(p); t.value = gridOf(p.lat, p.lon); t.classList.remove('need'); ptEditor();
     } else if (f === 'hdg') { const n = parseFloat(v); if (isNaN(n)) return; p.hdg = ((n + magvar()) % 360 + 360) % 360; ipCard(p); }
     else if (f === 'ref') { p.ref = v; ipCard(p); }
     else if (f === 'ban') p.ban = v;
