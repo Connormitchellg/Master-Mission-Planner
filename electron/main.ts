@@ -43,9 +43,9 @@ app.whenReady().then(() => {
   /* Chromium networking: honors system proxy settings */
   terrain = new Terrain({ fetch: (u, i) => net.fetch(u, i), cacheDir: join(app.getPath('userData'), 'terrain-cache') });
   protocol.handle('app', req => {
-    const { pathname } = new URL(req.url);
+    const { pathname, searchParams } = new URL(req.url);
     const t = parseTerrainPath(pathname);
-    if (t) return terrain.response(...t);
+    if (t) return terrain.response(...t, searchParams.has('quick'));
     const file = normalize(join(DIST, decodeURIComponent(pathname)));
     if (!file.startsWith(DIST + sep)) return new Response('Not found', { status: 404 });
     return net.fetch(pathToFileURL(file).toString());

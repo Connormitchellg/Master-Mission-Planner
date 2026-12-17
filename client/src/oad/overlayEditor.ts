@@ -6,7 +6,7 @@ import { R2D, gridOf, mgrsStr, parseLocNear, type LatLon } from '../lib/mgrs';
 import { M2FT, pad3 } from '../lib/geo';
 import type { LineStyle, OverlayLine, OverlayPoint, PointKind } from '../data/types';
 import { P, LL, PW, PH, ROT, fc, mpx, magvar, magOf, pagePt } from './page';
-import { KN, KF, SK, drawDraft, drawPoints, ipDist, ipHdg, nextNum, numOf, trps } from './overlays';
+import { KN, KF, SK, drawDraft, drawPoints, ipHdg, nextNum, numOf, trps } from './overlays';
 import { renderTables } from './tables';
 import { settle } from './blocks';
 import { addFP, pickFor } from '../slides/elevation';
@@ -105,7 +105,7 @@ export function ptEditor(): void {
       <div class="r"><span class="lb">Grid</span><input class="mono" data-f="grid" value="${gridOf(p.lat, p.lon)}" style="flex:1"><span class="lb">Elev</span><input data-f="elev" value="${typeof p.elev === 'number' ? p.elev : esc(p.elev ?? '')}" style="width:58px"></div>`;
     if (p.kind === 'IP') {
       const auto = typeof p.hdg !== 'number';
-      x += `<div class="r"><span class="lb">Arrow °M</span><input data-f="hdg" value="${pad3(magOf(ipHdg(p)))}" style="width:52px"><button data-f="auto" class="${auto ? 'on' : ''}" style="padding:2px 7px;font-size:12px" title="Target">Auto</button><span class="lb">Dist NM</span><input data-f="dist" value="${esc(ipDist(p))}" title="Distance" style="width:0;flex:1"></div>
+      x += `<div class="r"><span class="lb">Arrow °M</span><input data-f="hdg" value="${pad3(magOf(ipHdg(p)))}" style="width:52px"><button data-f="auto" class="${auto ? 'on' : ''}" style="padding:2px 7px;font-size:12px" title="Target">Auto</button></div>
       <div class="r"><span class="lb">Target</span><select data-f="ref" style="flex:1"><option value="">${tg[0] ? 'First TRP' : 'None'}</option>${tg.map(t => `<option value="${t.id}" ${p.ref === t.id ? 'selected' : ''}>${esc(t.num + ' ' + t.name)}</option>`).join('')}</select></div>`;
     }
     if (p.kind === 'HA' || p.kind === 'BP') {
@@ -142,8 +142,6 @@ function ipCard(p: OverlayPoint): void {
   const h = c.querySelector<HTMLInputElement>('[data-f="hdg"]'), a = c.querySelector('[data-f="auto"]');
   if (h && document.activeElement !== h) h.value = pad3(magOf(ipHdg(p)));
   if (a) a.classList.toggle('on', typeof p.hdg !== 'number');
-  const d = c.querySelector<HTMLInputElement>('[data-f="dist"]');
-  if (d && document.activeElement !== d) d.value = ipDist(p);
 }
 function redrawAll(): void { save(); drawPoints(); renderTables(); settle(); }
 
@@ -200,7 +198,6 @@ export function initOverlayEditor(): void {
     if (f === 'name') p.name = v.toUpperCase();
     else if (f === 'num') p.num = v.toUpperCase();
     else if (f === 'fah') p.fah = v;
-    else if (f === 'dist') p.dist = v.trim();
     else if (f === 'lbox') p.box = v;
     else if (f && /^a\d$/.test(f)) p.a[+f[1]] = v;
     else if (f === 'lname') p.name = v.toUpperCase();
@@ -230,7 +227,6 @@ export function initOverlayEditor(): void {
       if (out.length >= 2) p.pts = out;
       t.value = p.pts.map((q: LatLon) => gridOf(q[0], q[1])).join('\n');
     } else if (f === 'name' || f === 'lname' || f === 'num') t.value = f === 'num' ? p.num : p.name;
-    else if (f === 'dist') t.value = ipDist(p);
     else return;
     redrawAll();
   });

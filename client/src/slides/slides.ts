@@ -38,7 +38,7 @@ export function openScope(): void {
   renderMBar();
   showViewer();
   const fr = [...(S.slides || [])].reverse().find((x: Slide) => x.type === 'oad') || (STD().slides || []).find(x => x.type === 'oad');
-  if (fr && fr.frame) jumpTo(fr.frame.c, map.getZoom(), fr.frame.c);
+  if (fr && fr.frame) jumpTo(fr.frame.c, map.getZoom());
 }
 
 export function renderStart(): void {
