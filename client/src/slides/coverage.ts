@@ -7,7 +7,7 @@ import { gridOf, parseLocNear } from '../lib/mgrs';
 import { FT } from '../lib/geo';
 import { terrainGrid } from '../oad/tgrid';
 import { viewshed, smoothMask, type ViewshedObserver } from '../analysis/viewshed';
-import { THREATS, thRange } from '../analysis/threats';
+import { thOptions, thRangeNow } from './threatLib';
 import type { Band, CoveragePoint, Scope, Slide } from '../data/types';
 import { P, LL, PW, PH, ROT, fc, mpx, pagePt } from '../oad/page';
 import { SK } from '../oad/overlays';
@@ -187,7 +187,7 @@ export function vsEditor(): void {
   const sl = vsSlide();
   if (!sl) return;
   const t = sl.type, box = $('ed-vp-' + t);
-  const thOpts = (v: CoveragePoint) => `<option value="">Custom</option>` + (['SAM', 'ADA'] as const).map(g => `<optgroup label="${g}">${THREATS[g].map(([n]) => `<option${v.sys === n ? ' selected' : ''}>${esc(n)}</option>`).join('')}</optgroup>`).join('');
+  const thOpts = (v: CoveragePoint) => thOptions(v.sys);
   box.innerHTML = fromDataHtml([listOf(sl)], sl.vp!) + sl.vp!.map(v => `<div class="card${V.sel === v.id ? ' sel' : ''}" data-vid="${v.id}">
     <div class="r"><span class="k">${t === 'wez' ? 'TH' : 'CP'}</span><input data-v="name" value="${esc(v.name || '')}" style="flex:1"><button class="x" data-vdel="${v.id}" title="Delete">&times;</button></div>
     ${t === 'wez' ? `<div class="r"><span class="lb">System</span><select data-v="sys" style="flex:1">${thOpts(v)}</select></div>` : ''}
@@ -213,7 +213,7 @@ export function initCoverage(): void {
         const r = parseLocNear(x, fc!);
         if (!r) { flash('Invalid grid.'); el.value = gridOf(v.lat, v.lon); return; }
         v.lat = r[0]; v.lon = r[1];
-      } else if (k === 'sys') { v.sys = x; if (x) { v.name = x.toUpperCase(); v.rng = thRange(x); } }
+      } else if (k === 'sys') { v.sys = x; if (x) { v.name = x.toUpperCase(); v.rng = thRangeNow(x) ?? ''; } }
       else if (k === 'rng') { const n = parseFloat(x); v.rng = isNaN(n) ? '' : n; }
       else if (k === 'ht') { const n = parseFloat(x); v.ht = isNaN(n) ? 0 : n; }
       else if (k === 'name') v.name = x.toUpperCase();

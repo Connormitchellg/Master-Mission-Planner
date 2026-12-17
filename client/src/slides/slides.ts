@@ -14,6 +14,7 @@ import { renderData } from '../datapage/datapage';
 import { drawElev, fpEditor } from './elevation';
 import { hmEditor, drawHM, pullHm } from '../oad/hamap';
 import { vsEditor, VS_BANDS, pullVps } from './coverage';
+import { thlEditor } from './threatLib';
 import { drawSlap, slapEditor, SLAP_DEF } from './slap';
 
 const SLIDE_TYPES: Record<string, string> = { elev: 'Elevation analysis', los: 'LOS comms', wez: 'Threat WEZ', slap: 'SLAP' };
@@ -79,6 +80,7 @@ export function applySlide(): void {
   document.querySelectorAll<HTMLElement>('#side .sec[data-slide]').forEach(s => s.classList.toggle('show', s.dataset.slide === t));
   if (t === 'elev') fpEditor();
   if (t === 'los' || t === 'wez') vsEditor();
+  if (t === 'wez') thlEditor();
   if (t === 'oad') hmEditor();
   if (t === 'slap') slapEditor();
   if (t !== 'oad') {

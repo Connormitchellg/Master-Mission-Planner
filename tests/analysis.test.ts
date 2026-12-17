@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { GEN_HI, GEN_LO, ccAt, maxKm, modeRows, tofAt } from '../client/src/analysis/firemodes';
+import { GEN_HI, GEN_LO, activeModes, ccAt, curPreset, fireLib, genericPreset, maxKm, tofAt, type FireMode } from '../client/src/analysis/firemodes';
 import { lowestLos, shotNumbers, type ProfileSample } from '../client/src/analysis/los';
-import { thRange } from '../client/src/analysis/threats';
+import { curThreats, genericThreats, presetGroup, presetRange, thRange, threatLib } from '../client/src/analysis/threats';
 import { viewshed } from '../client/src/analysis/viewshed';
 
 describe('fire modes', () => {
-  it('generic tables add 5 s per km', () => {
-    expect(GEN_LO.map(r => r.tof)).toEqual([5, 10, 15, 20, 25, 30, 35]);
+  it('generic tables: low differs from high, low cloud clearance tops out at 500 ft', () => {
+    expect(GEN_LO.map(r => r.tof)).not.toEqual(GEN_HI.slice(0, 7).map(r => r.tof));
+    expect(Math.max(...GEN_LO.map(r => r.cc))).toBe(500);
     expect(maxKm(GEN_LO)).toBe(7);
     expect(maxKm(GEN_HI)).toBe(10);
   });
@@ -21,14 +22,26 @@ describe('fire modes', () => {
     expect(ccAt(GEN_HI, 3)).toBe(1100);
     expect(ccAt(GEN_HI, 3.1)).toBe(1200);
     expect(ccAt(GEN_HI, 10.1)).toBeNull();
-    expect(ccAt(GEN_LO, 6.9)).toBe(300);
+    expect(ccAt(GEN_LO, 6.9)).toBe(500);
   });
-  it('uses user tables, generic when empty', () => {
-    expect(modeRows(null, 'lo').generic).toBe(true);
-    expect(modeRows({ lo: [] }, 'lo').generic).toBe(true);
-    const u = modeRows({ lo: [{ km: 5, tof: 9, cc: 1 }, { km: 3, tof: 7, cc: 2 }, { km: NaN, tof: 1, cc: 1 }] }, 'lo');
-    expect(u.generic).toBe(false);
-    expect(u.rows.map(r => r.km)).toEqual([3, 5]);
+  it('generic preset holds High and Low; empty modes are left out', () => {
+    const g = genericPreset();
+    expect(g.modes.map(m => m.name)).toEqual(['High', 'Low']);
+    expect(g.modes.every(m => m.gen)).toBe(true);
+    const p = { id: 'p', name: 'P', modes: [{ id: 'a', name: 'A', rows: [{ km: 5, tof: 9, cc: 1 }, { km: 3, tof: 7, cc: 2 }, { km: NaN, tof: 1, cc: 1 }] }, { id: 'b', name: 'B', rows: [] }] };
+    const m = activeModes(p);
+    expect(m.map(x => x.name)).toEqual(['A']);
+    expect(m[0].rows.map(r => r.km)).toEqual([3, 5]);
+  });
+  it('older settings become a Custom preset', () => {
+    const doc: any = { fire: { lo: [{ km: 2, tof: 9, cc: 100 }], hi: null } };
+    const lib = fireLib(doc);
+    expect(doc.fireLib).toBe(lib);
+    const p = curPreset(lib);
+    expect(p.name).toBe('Custom');
+    expect(p.modes[0]).toMatchObject({ name: 'High', gen: true });
+    expect(p.modes[1]).toMatchObject({ name: 'Low', gen: false, move: true, rows: [{ km: 2, tof: 9, cc: 100 }] });
+    expect(curPreset(fireLib({})).name).toBe('Generic');
   });
 });
 
@@ -55,14 +68,15 @@ describe('line of sight', () => {
 
   it('rounds the shot numbers', () => {
     const n = shotNumbers({ D: 7300, prof: [], g0: 640, tz: 410, need: 1234, crit: 0 }, { targetElev: 400 });
-    expect(n).toMatchObject({ km: 7.3, msl: 1300, agl: 700, hat: 900, losMin: 1300, hi: { tof: 37, cc: 2900, generic: true } });
+    expect(n).toMatchObject({ km: 7.3, msl: 1300, agl: 700, hat: 900, losMin: 1300 });
+    expect(n.modes[0]).toMatchObject({ name: 'High', tof: 37, cc: 2900, generic: true });
     expect(shotNumbers({ D: 3000, prof: [], g0: 640, tz: 410, need: 700, crit: 0 }, { minAgl: 300 }).msl).toBe(1000);
     expect(shotNumbers({ D: 3000, prof: [], g0: 640, tz: 410, need: 700, crit: 0 }, { altOverride: 2500 }).msl).toBe(2500);
   });
 
   it('low mode inside its range uses the firing point', () => {
     const n = shotNumbers({ D: 5000, prof: flat(5000, 100), g0: 100, tz: 100, need: 100, crit: 0 }, {});
-    expect(n.lo).toMatchObject({ tof: 25, cc: 350, generic: true, at: null });
+    expect(n.modes[1]).toMatchObject({ name: 'Low', tof: 32, cc: 450, generic: true, at: null });
   });
 
   it('low mode past its range launches from the maximum range point', () => {
@@ -70,12 +84,14 @@ describe('line of sight', () => {
     prof[100][1] = 2000; /* ridge 1 km out sets the full-length altitude */
     prof[700][1] = 500; /* ridge 7 km out, 2 km from the target */
     const x = { D: 9000, prof, g0: 0, tz: 0, ...lowestLos(prof, 9000, 0) };
-    const n = shotNumbers(x, { modes: { lo: [{ km: 3, tof: 10, cc: 100 }, { km: 7, tof: 20, cc: 300 }] } });
+    const modes: FireMode[] = [{ id: 'h', name: 'High', rows: GEN_HI }, { id: 'l', name: 'Low', move: true, rows: [{ km: 3, tof: 10, cc: 100 }, { km: 7, tof: 20, cc: 300 }] }];
+    const n = shotNumbers(x, { modes });
+    const lo = n.modes[1], hi = n.modes[0];
     expect(n.msl).toBe(2300);
-    expect(n.lo!.generic).toBe(false);
-    expect(n.lo!.at).toMatchObject({ d: 2000, km: 7, msl: 1800, agl: 1800, hat: 1800 });
-    expect(n.lo).toMatchObject({ tof: 20, cc: 2100 });
-    expect(n.hi).toMatchObject({ tof: 45, cc: 4000 });
+    expect(lo.generic).toBe(false);
+    expect(lo.at).toMatchObject({ d: 2000, km: 7, msl: 1800, agl: 1800, hat: 1800 });
+    expect(lo).toMatchObject({ tof: 20, cc: 2100 });
+    expect(hi).toMatchObject({ tof: 45, cc: 4000, at: null });
   });
 });
 
@@ -84,6 +100,18 @@ describe('threat ranges', () => {
     expect(thRange('SA-8')).toBe(10);
     expect(thRange('ZSU 23-4')).toBe(3.13);
     expect(thRange('Unknown')).toBeNull();
+  });
+  it('generic threat preset is the JFIRE list; saved presets are looked up by name', () => {
+    const g = genericThreats();
+    expect(g.groups.map(x => x.name)).toEqual(['SAM', 'ADA']);
+    expect(presetRange(g, 'ZSU 23-4')).toBe(3.13);
+    expect(presetGroup(g, 'SA-8')).toBe('SAM');
+    const doc: any = {};
+    const lib = threatLib(doc);
+    lib.presets.push({ id: 'x', name: 'Range', groups: [{ id: 'm', name: 'MANPADS', items: [{ name: 'SA-18', km: 6 }] }] });
+    lib.cur = 'x';
+    expect(presetRange(curThreats(lib), 'SA-18')).toBe(6);
+    expect(presetRange(curThreats(lib), 'SA-8')).toBeNull();
   });
 });
 

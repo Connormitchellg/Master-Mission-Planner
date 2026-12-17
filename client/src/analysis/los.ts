@@ -1,5 +1,5 @@
 /* Line-of-sight launch altitude along a terrain profile. */
-import { ccAt, maxKm, modeRows, tofAt, type FireModes } from './firemodes';
+import { activeModes, ccAt, maxKm, tofAt, type FireMode } from './firemodes';
 
 /** Profile sample: [distance from launch point m, terrain ft MSL]. */
 export type ProfileSample = [number, number];
@@ -34,13 +34,16 @@ export function lowestLos(prof: ProfileSample[], D: number, tz: number): { need:
 
 /** One fire mode's numbers. Cloud clearance is ft MSL (launch altitude + table value). */
 export interface ModeNumbers {
+  name: string;
   tof: number | null;
   cc: number | null;
-  /** True when the values come from the generic filler table. */
+  /** True when the values come from filler data. */
   generic: boolean;
+  /** Set when the shot is past the mode's range and the mode moves in. */
+  at: LowPoint | null;
 }
 
-/** Low mode past its maximum range: launch from the point at maximum range on the shot line. */
+/** A mode past its maximum range: launch from the point at maximum range on the shot line. */
 export interface LowPoint {
   /** Distance from the firing point, m. */
   d: number;
@@ -56,30 +59,25 @@ export interface ShotNumbers {
   agl: number;
   hat: number;
   losMin: number;
-  hi: ModeNumbers;
-  /** null when the low mode table is empty. */
-  lo: (ModeNumbers & { at: LowPoint | null }) | null;
+  modes: ModeNumbers[];
 }
 
 const c100 = (v: number) => Math.ceil(v / 100) * 100, r100 = (v: number) => Math.round(v / 100) * 100;
 
 /** Firing-point numbers: altitude rounded up to 100 ft, AGL/HAT to the nearest 100 ft.
-    High mode uses the full shot. Low mode past its last table distance is computed from the point
-    at that distance from the target (line of sight over the remaining profile; ground = profile sample). */
-export function shotNumbers(x: LosAnalysis, opts: { minAgl?: number; altOverride?: number; targetElev?: number | null; modes?: Partial<FireModes> | null }): ShotNumbers {
+    Each mode uses the full shot. A mode that moves in, past its last table distance, is computed from the point
+    at that distance from the target (line of sight over the remaining profile; ground = profile sample).
+    modes: undefined = the Generic preset. */
+export function shotNumbers(x: LosAnalysis, opts: { minAgl?: number; altOverride?: number; targetElev?: number | null; modes?: FireMode[] }): ShotNumbers {
   const minAgl = opts.minAgl || 0;
   let msl = c100(Math.max(x.need, x.g0 + minAgl));
   if (opts.altOverride && opts.altOverride > 0) msl = opts.altOverride;
   const tel = typeof opts.targetElev === 'number' ? opts.targetElev : x.tz;
   const km = Math.round(x.D / 100) / 10;
-  const H = modeRows(opts.modes, 'hi'), L = modeRows(opts.modes, 'lo');
-  const hcc = ccAt(H.rows, km);
-  const hi: ModeNumbers = { tof: tofAt(H.rows, km), cc: hcc != null ? msl + hcc : null, generic: H.generic };
-  let lo: ShotNumbers['lo'] = null;
-  const lmax = maxKm(L.rows);
-  if (lmax > 0) {
+  const modes = (opts.modes || activeModes(null)).map((m): ModeNumbers => {
+    const rows = m.rows, lmax = maxKm(rows);
     let at: LowPoint | null = null, lmsl = msl, lkm = km;
-    if (km > lmax + 1e-9 && x.prof.length > 1) {
+    if (m.move && km > lmax + 1e-9 && x.prof.length > 1) {
       const d0 = x.D - lmax * 1000;
       let j = x.prof.findIndex(p => p[0] >= d0);
       if (j < 0) j = x.prof.length - 1;
@@ -89,8 +87,8 @@ export function shotNumbers(x: LosAnalysis, opts: { minAgl?: number; altOverride
       lkm = lmax;
       at = { d: x.prof[j][0], km: lmax, msl: lmsl, agl: r100(lmsl - g), hat: r100(lmsl - tel) };
     }
-    const lcc = ccAt(L.rows, lkm);
-    lo = { tof: tofAt(L.rows, lkm), cc: lcc != null ? lmsl + lcc : null, generic: L.generic, at };
-  }
-  return { km, msl, agl: r100(msl - x.g0), hat: r100(msl - tel), losMin: c100(x.need), hi, lo };
+    const cc = ccAt(rows, lkm);
+    return { name: m.name, tof: tofAt(rows, lkm), cc: cc != null ? lmsl + cc : null, generic: !!m.gen, at };
+  });
+  return { km, msl, agl: r100(msl - x.g0), hat: r100(msl - tel), losMin: c100(x.need), modes };
 }

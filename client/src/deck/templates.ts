@@ -423,11 +423,38 @@ export const TEMPLATES: Template[] = [
 export const TPL: Record<string, Template> = Object.fromEntries(TEMPLATES.map(t => [t.id, t]));
 export { PRODUCT_NAMES };
 
-/** The standard deck in briefing order (reference brief). */
-export const BASE_DECK = [
-  'cover', 'geo', 'p-slap', 'eotda', 'enemy-div', 'threats', 'assets', 'conops', 'som', 'efst', 'airflow', 'cala', 'routes', 'wpnchk', 'dri', 'eab',
-  'orient', 'p-oad', 'trps', 'points', 'acms', 'p-los', 'p-wez', 'jammer', 'drirings', 'p-elev', 'tactics', 'comm', 'risk', 'admin', 'questions',
+/** Briefing order of the reference brief. Templates not listed go after their group. */
+export const REF_ORDER = [
+  'cover', 'timeline', 'wx', 'geo', 'p-slap', 'eotda', 'enemy-div', 'pid', 'enemy', 'threats', 'assets', 'conops', 'som', 'tasks', 'efst', 'players', 'fires', 'fscm', 'airflow', 'cala', 'routes', 'wpnchk', 'dri', 'eab',
+  'orient', 'p-oad', 'trps', 'points', 'acms', 'nine', 'p-los', 'p-wez', 'jammer', 'drirings', 'p-elev', 'tactics', 'comm', 'cont', 'words', 'risk', 'admin', 'questions',
 ];
+
+/** The starter deck: the slides every brief needs. The rest come from the library. */
+export const BASE_DECK = ['cover', 'p-slap', 'threats', 'conops', 'p-oad', 'admin'];
+
+/** Rank of a template in briefing order. */
+export function refRank(t: string): number {
+  const i = REF_ORDER.indexOf(t);
+  if (i >= 0) return i;
+  const tp = TPL[t];
+  const last = tp ? Math.max(-1, ...TEMPLATES.filter(x => x.group === tp.group).map(x => REF_ORDER.indexOf(x.id))) : -1;
+  return last >= 0 ? last + 0.5 : REF_ORDER.length;
+}
+
+/** Where a template goes in a deck so the deck keeps briefing order: after the last entry that briefs before it. */
+export function refInsertAt(deck: ReadonlyArray<{ t: string }>, t: string): number {
+  const r = refRank(t);
+  let at = 0;
+  deck.forEach((e, i) => { if (refRank(e.t) <= r) at = i + 1; });
+  return at;
+}
+
+/** Library templates by group, each group in briefing order. */
+export function libraryGroups(): { group: Template['group']; items: Template[] }[] {
+  const order: Template['group'][] = ['Intro', 'Enemy', 'Friendly', 'Execution', 'Objective area', 'Products', 'Close'];
+  const groups = [...new Set([...order, ...TEMPLATES.map(t => t.group)])].filter(g => TEMPLATES.some(t => t.group === g));
+  return groups.map(group => ({ group, items: TEMPLATES.filter(t => t.group === group).sort((a, b) => refRank(a.id) - refRank(b.id)) }));
+}
 
 const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 export function fmtDate(d: string): string {

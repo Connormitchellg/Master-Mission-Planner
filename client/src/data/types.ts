@@ -1,6 +1,7 @@
 /* Planner data model. One document holds every master mission, its missions and their slides. */
 import type { LatLon } from '../lib/mgrs';
-import type { FireModes } from '../analysis/firemodes';
+import type { FireModes, FireLib } from '../analysis/firemodes';
+import type { ThreatLib } from '../analysis/threats';
 
 export type PointKind = 'T' | 'W' | 'IP' | 'HA' | 'BP' | 'OP' | 'LZ';
 /** line: generic drawn line; route: flight route; pl: phase line. */
@@ -252,6 +253,10 @@ export interface PlannerDoc {
   mig6?: number;
   /** Fire mode tables for the elevation analysis; null mode = generic. */
   fire?: FireModes | null;
+  /** Fire mode presets; replaces fire. */
+  fireLib?: FireLib | null;
+  /** Threat library presets. */
+  threatLib?: ThreatLib | null;
   /** Local points library shared by every master mission. */
   local?: LocalPoint[];
   /** Local points seeded. */

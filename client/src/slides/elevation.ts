@@ -5,11 +5,11 @@ import { D2R, R2D, gridOf, parseLocNear, type LatLon } from '../lib/mgrs';
 import { brg, distNM, M2FT, pad3 } from '../lib/geo';
 import { demLoadLine, demLoadLineQuick, demAt, type TileSet } from '../terrain/dem';
 import { lowestLos, shotNumbers, type LosAnalysis, type ShotNumbers } from '../analysis/los';
+import { activeModes, curPreset, fireLib } from '../analysis/firemodes';
 import type { FiringPoint, OverlayPoint } from '../data/types';
 import { P, LL, PW, PH, fc, mpx, magOf, pagePt } from '../oad/page';
 import { SK, trps } from '../oad/overlays';
 import { adding, draft, setMode, stopAdd } from '../oad/overlayEditor';
-import { relabel, type Rect } from '../oad/blocks';
 import { drawVS } from './coverage';
 import { fmEditor, initFireModes } from './fireModes';
 
@@ -79,7 +79,7 @@ export function fpResult(fp: FiringPoint): FpResult {
   if (r.busy && !r.a) return { busy: true, t };
   if (r.err) return { err: r.err, t };
   const x = r.a!;
-  const n = shotNumbers(x, { minAgl: +fp.minagl || 0, altOverride: +fp.alt, targetElev: typeof t.elev === 'number' ? t.elev : null, modes: DB.fire });
+  const n = shotNumbers(x, { minAgl: +fp.minagl || 0, altOverride: +fp.alt, targetElev: typeof t.elev === 'number' ? t.elev : null, modes: activeModes(curPreset(fireLib(DB))) });
   return { t, x, prelim: r.prelim, mhdg: pad3(magOf(brg([fp.lat, fp.lon], [t.lat, t.lon]))), ...n };
 }
 
@@ -95,11 +95,10 @@ function boxLines(r: FpResult): BoxLine[] {
   };
   L.push({ t: `${r.mhdg}° @ ${r.km!.toFixed(1)} KM` });
   L.push({ t: `(${r.agl}’ AGL / ${r.msl}’ MSL) ${r.hat}’ HAT` });
-  mode('HIGH', r.hi!);
-  if (r.lo) {
-    const a = r.lo.at;
-    if (a) L.push({ t: `LOW @ ${a.km.toFixed(1)} KM: (${a.agl}’ AGL / ${a.msl}’ MSL) ${a.hat}’ HAT` });
-    mode('LOW', r.lo);
+  for (const m of r.modes!) {
+    const a = m.at, n = m.name.toUpperCase();
+    if (a) L.push({ t: `${n} @ ${a.km.toFixed(1)} KM: (${a.agl}’ AGL / ${a.msl}’ MSL) ${a.hat}’ HAT` });
+    mode(n, m);
   }
   if (L.some(l => l.gen)) L.push({ t: '* Filler data', note: true });
   return L;
@@ -109,7 +108,8 @@ const lineText = (l: BoxLine) => l.t + (l.gen ? '*' : '');
 /** JMPS-style terrain profile: gray field, black terrain, teal 1000 ft lines, white line of sight, points 1 and 2. */
 function profSvg(r: FpResult, W: number, H: number): string {
   const x = r.x!, P2 = x.prof, ys = P2.map(p => p[1]);
-  const lo = Math.min(...ys), hi = Math.max(...ys, r.msl!, x.tz, r.lo && r.lo.at ? r.lo.at.msl : -1e9);
+  const ats = r.modes!.map(m => m.at).filter((a): a is NonNullable<typeof a> => !!a);
+  const lo = Math.min(...ys), hi = Math.max(...ys, r.msl!, x.tz, ...ats.map(a => a.msl));
   const span = Math.max(1200, hi - lo), y0 = Math.max(-1000, lo - span * .45), y1 = hi + span * .3, X0 = 7, X1 = W - 9;
   const X = (d: number) => X0 + (X1 - X0) * d / x.D, Y = (v: number) => H - (v - y0) / (y1 - y0) * H;
   let s = `<rect width="${W}" height="${H}" fill="#c0c0c0"/>`;
@@ -131,8 +131,7 @@ function profSvg(r: FpResult, W: number, H: number): string {
   s += `<path d="${d}" fill="#000"/>`;
   const ya = Y(r.msl!), yb = Y(x.tz);
   s += `<line x1="${X0}" y1="${ya}" x2="${X1}" y2="${yb}" stroke="#fff" stroke-width="1.3"/>`;
-  const at = r.lo && r.lo.at;
-  if (at) {
+  for (const at of ats) {
     const xl = X(at.d), yl = Y(at.msl);
     s += `<line x1="${xl}" y1="${yl}" x2="${X1}" y2="${yb}" stroke="#fff" stroke-width="1" stroke-dasharray="3 2"/><circle cx="${xl}" cy="${yl}" r="3.5" fill="#fff" stroke="#000" stroke-width="1"/>`;
   }
@@ -141,17 +140,13 @@ function profSvg(r: FpResult, W: number, H: number): string {
   return s;
 }
 
-/** Callout rectangles: edge grid labels move clear of them like the blocks. */
-export let ER: Rect[] = [];
-
 export function drawElev(): void {
   drawVS();
   const g = document.getElementById('oelev');
   if (!g) return;
   const fps = fpsOf();
-  if (!fps || !fc) { g.innerHTML = ''; if (ER.length) { ER = []; relabel(); } return; }
-  const K = SK(), prevER = JSON.stringify(ER);
-  ER = [];
+  if (!fps || !fc) { g.innerHTML = ''; return; }
+  const K = SK();
   let shots = '', boxes = '', tips = '';
   for (const fp of fps) {
     const r = fpResult(fp), col = '#000', [fx, fy] = P(fp.lat, fp.lon), s = V.sel === fp.id;
@@ -159,8 +154,7 @@ export function drawElev(): void {
     if (r.t) {
       const [tx, ty] = P(r.t.lat, r.t.lon), an = Math.atan2(ty - fy, tx - fx), c = Math.cos(an), sn = Math.sin(an), ex = tx - c * 7 * K, ey = ty - sn * 7 * K;
       shots += `<line x1="${fx}" y1="${fy}" x2="${ex - c * 10 * K}" y2="${ey - sn * 10 * K}" stroke="#ff3d1f" stroke-width="${3.4 * K}"/><g transform="translate(${ex} ${ey}) rotate(${an * R2D}) scale(${K})"><path d="M2 0L-13 7L-13 -7Z" fill="#ff3d1f"/></g>`;
-      const at = r.lo && r.lo.at && r.x ? r.lo.at : null;
-      if (at) { const f = at.d / r.x!.D, lx = fx + (tx - fx) * f, ly = fy + (ty - fy) * f; shots += `<circle cx="${lx}" cy="${ly}" r="${4.5 * K}" fill="#fff" stroke="#000" stroke-width="${1.2 * K}"/>`; }
+      for (const at of r.x ? (r.modes || []).map(m => m.at) : []) if (at) { const f = at.d / r.x!.D, lx = fx + (tx - fx) * f, ly = fy + (ty - fy) * f; shots += `<circle cx="${lx}" cy="${ly}" r="${4.5 * K}" fill="#fff" stroke="#000" stroke-width="${1.2 * K}"/>`; }
       tips += `<circle class="tip" data-act="fprepick" data-id="${fp.id}" cx="${ex - c * 5 * K}" cy="${ey - sn * 5 * K}" r="${11 * K}" fill="#fff" fill-opacity=".01"><title>Select TRP</title></circle>`;
       if (r.km) {
         let a = an * R2D;
@@ -179,7 +173,6 @@ export function drawElev(): void {
     if (bx == null || by == null) { bx = fx - W * K / 2 + (fx < PW / 2 ? -60 : 60) * K; by = fy < PH / 2 ? fy + 26 * K : fy - bh * K - 26 * K; }
     bx = Math.max(0, Math.min(PW - W * K, bx));
     by = Math.max(0, Math.min(PH - bh * K, by));
-    ER.push({ x: bx, y: by, w: W * K, h: bh * K });
     let b = `<rect x="0" y="0" width="${W}" height="${H}" fill="#c0c0c0" stroke="${col}" stroke-width="2"/>`;
     b += r.x ? `<svg x="1" y="1" width="${W - 2}" height="${H - 2}" viewBox="0 0 ${W - 2} ${H - 2}">${profSvg(r, W - 2, H - 2)}</svg>` : '';
     b += `<rect x="0" y="${H + 4}" width="${W}" height="${th}" fill="#fff" stroke="${col}" stroke-width="3"/>`;
@@ -193,7 +186,6 @@ export function drawElev(): void {
     boxes += `<g class="hit" data-act="fpbox" data-id="${fp.id}" transform="translate(${bx} ${by}) scale(${K})">${b}</g>`;
   }
   g.innerHTML = shots + boxes + tips;
-  if (JSON.stringify(ER) !== prevER) relabel();
 }
 
 const resText = (r: FpResult) => r.x ? `Lowest LOS altitude: ${r.losMin}’ MSL\n${boxLines(r).map(lineText).join('\n')}${r.prelim ? '\nRefining…' : ''}` : (r.busy ? 'Computing…' : r.err || '');

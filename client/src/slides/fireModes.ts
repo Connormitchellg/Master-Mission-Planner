@@ -1,55 +1,61 @@
-/* Fire mode tables in the elevation analysis sidebar. One set per document. */
+/* Fire mode presets in the elevation analysis sidebar. One library per document. */
 import { DB, save } from '../state';
-import { $, esc } from '../lib/dom';
-import { GENERIC, modeRows, type FireModes, type ModeKey, type ModeRow } from '../analysis/firemodes';
+import { $, esc, uid } from '../lib/dom';
+import { GENERIC_ID, fireLib, genericPreset, type FireMode, type FirePreset, type ModeRow } from '../analysis/firemodes';
+import { Presets } from './presets';
 
-const NAMES: Record<ModeKey, string> = { hi: 'High', lo: 'Low' };
 const COLS: (keyof ModeRow)[] = ['km', 'tof', 'cc'];
-
-const fm = (): FireModes => (DB.fire || (DB.fire = { lo: null, hi: null }));
+const P = new Presets<FirePreset>(() => fireLib(DB), genericPreset, GENERIC_ID);
+const num = (v: number) => v == null || !Number.isFinite(v) ? '' : String(v);
 
 export function fmEditor(): void {
-  const box = $('ed-fm');
-  let anyGen = false;
-  box.innerHTML = (['hi', 'lo'] as ModeKey[]).map(k => {
-    const u = fm()[k], { generic } = modeRows(fm(), k), rows = generic ? GENERIC[k] : (u || []);
-    anyGen = anyGen || generic;
-    return `<div class="card fm${generic ? ' gen' : ''}" data-m="${k}">
-    <div class="r"><span class="k">${NAMES[k]}</span>${generic ? '<span class="fmstar">*</span>' : ''}<span style="flex:1"></span>${generic ? '' : '<button data-fmreset>Generic</button>'}</div>
-    <table><tr><th>KM</th><th>TOF SEC</th><th>CC FT</th><th></th></tr>${rows.map((r, i) => `<tr data-i="${i}">${COLS.map(c => `<td><input data-c="${c}" value="${r[c] == null || !Number.isFinite(r[c]) ? '' : r[c]}"></td>`).join('')}<td><button class="x" data-fmdel title="Delete">&times;</button></td></tr>`).join('')}</table>
-    <div class="r"><button data-fmadd>+ Row</button></div></div>`;
-  }).join('') + (anyGen ? `<p class="fmnote">* Filler data</p>` : '');
+  const box = $('ed-fm'), p = P.cur();
+  const anyGen = p.modes.some(m => m.gen);
+  box.innerHTML = P.html() + p.modes.map((m, mi) => `<div class="card fm${m.gen ? ' gen' : ''}" data-m="${mi}">
+    <div class="r"><input class="fmname" data-fm="name" value="${esc(m.name)}">${m.gen ? '<span class="fmstar">*</span>' : ''}<span style="flex:1"></span><button class="x" data-fm="mdel" title="Delete mode">&times;</button></div>
+    <table><tr><th>KM</th><th>TOF SEC</th><th>CC FT</th><th></th></tr>${m.rows.map((r, i) => `<tr data-i="${i}">${COLS.map(c => `<td><input data-c="${c}" value="${num(r[c])}"></td>`).join('')}<td><button class="x" data-fm="rdel" title="Delete">&times;</button></td></tr>`).join('')}</table>
+    <div class="r"><button data-fm="radd">+ Row</button><span style="flex:1"></span><label class="lb"><input type="checkbox" data-fm="move"${m.move ? ' checked' : ''}> Move in past max range</label></div></div>`).join('')
+    + `<div class="btns"><button data-fm="madd">+ Mode</button></div>` + (anyGen ? `<p class="fmnote">* Filler data</p>` : '');
 }
 
-/** Rows to edit: a generic table becomes the user's own copy on the first edit. */
-function own(k: ModeKey): ModeRow[] {
-  const f = fm(), { generic } = modeRows(f, k);
-  if (generic || !f[k]) f[k] = GENERIC[k].map(r => ({ ...r }));
-  return f[k]!;
+/** The mode to edit, in a preset the user owns. */
+function mode(el: HTMLElement): FireMode | null {
+  const c = el.closest('[data-m]') as HTMLElement | null;
+  if (!c) return null;
+  return P.own().modes[+c.dataset.m!] || null;
 }
 
 export function initFireModes(redraw: () => void): void {
   const done = () => { save(); fmEditor(); redraw(); };
-  $('ed-fm').addEventListener('change', e => {
-    const t = e.target as HTMLInputElement, m = (t.closest('[data-m]') as HTMLElement | null)?.dataset.m as ModeKey | undefined, tr = t.closest('tr[data-i]') as HTMLElement | null;
-    if (!m || !tr || !t.dataset.c) return;
-    const was = modeRows(fm(), m).generic, rows = own(m), r = rows[+tr.dataset.i!];
-    if (!r) return;
+  const box = $('ed-fm');
+  box.addEventListener('change', e => {
+    if (P.handle(e)) { done(); return; }
+    const t = e.target as HTMLInputElement, built = P.isBuiltIn();
+    if (t.dataset.fm === 'name') { const m = mode(t), n = t.value.trim(); if (m && n) m.name = n; done(); return; }
+    if (t.dataset.fm === 'move') { const m = mode(t); if (m) m.move = t.checked; done(); return; }
+    const tr = t.closest('tr[data-i]') as HTMLElement | null;
+    if (!tr || !t.dataset.c) return;
+    const m = mode(t), r = m && m.rows[+tr.dataset.i!];
+    if (!m || !r) return;
     const v = t.value.trim() === '' ? NaN : +t.value;
-    (r as unknown as Record<string, number | null>)[t.dataset.c] = Number.isFinite(v) ? v : null;
-    if (was || modeRows(fm(), m).generic) done();
+    (r as unknown as Record<string, number>)[t.dataset.c] = v;
+    const was = m.gen;
+    m.gen = false;
+    if (was || built) done();
     else { save(); redraw(); }
   });
-  $('ed-fm').addEventListener('click', e => {
-    const b = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null, m = (b?.closest('[data-m]') as HTMLElement | null)?.dataset.m as ModeKey | undefined;
-    if (!b || !m) return;
-    if (b.hasAttribute('data-fmreset')) fm()[m] = null;
-    else if (b.hasAttribute('data-fmadd')) { const rows = own(m), l = rows[rows.length - 1]; rows.push({ km: l ? l.km + 1 : 1, tof: NaN, cc: NaN }); }
-    else if (b.hasAttribute('data-fmdel')) {
-      const rows = own(m), i = +(b.closest('tr[data-i]') as HTMLElement).dataset.i!;
-      rows.splice(i, 1);
-      if (!rows.length) fm()[m] = null;
-    } else return;
+  box.addEventListener('click', e => {
+    if (P.handle(e)) { done(); return; }
+    const b = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null, k = b?.dataset.fm;
+    if (!b || !k) return;
+    if (k === 'madd') { const p = P.own(); p.modes.push({ id: uid(), name: `Mode ${p.modes.length + 1}`, rows: [{ km: 1, tof: NaN, cc: NaN }] }); }
+    else if (k === 'mdel') {
+      const c = b.closest('[data-m]') as HTMLElement, i = +c.dataset.m!, m = P.cur().modes[i];
+      if (!m || !confirm(`Delete mode ${m.name}?`)) return;
+      P.own().modes.splice(i, 1);
+    } else if (k === 'radd') { const m = mode(b); if (!m) return; const l = m.rows[m.rows.length - 1]; m.rows.push({ km: l ? l.km + 1 : 1, tof: NaN, cc: NaN }); }
+    else if (k === 'rdel') { const m = mode(b); if (!m) return; m.rows.splice(+(b.closest('tr[data-i]') as HTMLElement).dataset.i!, 1); m.gen = false; }
+    else return;
     done();
   });
 }
