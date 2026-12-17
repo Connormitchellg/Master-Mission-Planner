@@ -178,6 +178,11 @@ class PngPyramid {
 
   /** Fill NaN pixels of out from pyramid level L (tiles 256 px, same XYZ scheme). urlOf(L,x,y). Missing tiles leave pixels NaN. */
   async fill(g: TileGeo, out: Float32Array, L: number, urlOf: (x: number, y: number) => string, dec: Decoder): Promise<void> {
+    this.apply(g, out, L, await this.fetch(g, L, urlOf, dec));
+  }
+
+  /** Level-L tiles under tile g, by "x/y". */
+  async fetch(g: TileGeo, L: number, urlOf: (x: number, y: number) => string, dec: Decoder): Promise<Map<string, Float32Array | null>> {
     const s = 2 ** (L - g.z);
     const pxL = (p: number) => (p + .5) * s - .5;
     const X0 = Math.floor((pxL(g.x * T) - 1) / T), X1 = Math.floor((pxL(g.x * T + T - 1) + 1) / T);
@@ -188,6 +193,13 @@ class PngPyramid {
       need.push(this.tile(urlOf(wx, ty), dec).then(a => { got.set(tx + '/' + ty, a); }));
     }
     await Promise.all(need);
+    return got;
+  }
+
+  /** Fill NaN pixels of out from fetched level-L tiles. */
+  apply(g: TileGeo, out: Float32Array, L: number, got: Map<string, Float32Array | null>): void {
+    const s = 2 ** (L - g.z);
+    const pxL = (p: number) => (p + .5) * s - .5;
     const at = (X: number, Y: number) => { const a = got.get(Math.floor(X / T) + '/' + Math.floor(Y / T)); return a ? a[(((Y % T) + T) % T) * T + (((X % T) + T) % T)] : NaN; };
     for (let j = 0; j < T; j++) {
       const py = pxL(g.y * T + j), y0 = Math.floor(py), ty = py - y0;
@@ -209,12 +221,21 @@ class PngPyramid {
 }
 
 /* ---------- sources ---------- */
-export interface Source { id: string; covers(g: TileGeo): boolean; fill(g: TileGeo, out: Float32Array): Promise<void> }
+export interface Source {
+  id: string;
+  covers(g: TileGeo): boolean;
+  fill(g: TileGeo, out: Float32Array): Promise<void>;
+  /** Seconds per request: skipped by quick tiles. */
+  slow?: boolean;
+}
 
 const boxes = (b: number[][]) => (g: TileGeo) => b.some(([s, w, n, e]) => g.n > s && g.s < n && g.e > w && g.w < e);
 /* CONUS, Alaska, Hawaii, Puerto Rico / USVI, Guam / CNMI */
 const usBoxes = boxes([[24, -125.5, 49.5, -66.5], [51, -180, 72, -129], [18.5, -161, 22.5, -154.5], [17.5, -68, 18.8, -64.5], [13, 144.5, 15.5, 146]]);
 const jpBoxes = boxes([[20, 122, 46, 154]]);
+
+/** A 3DEP request slower than this falls back to the 10 m DEM (tile not cached). */
+export const USGS_TIMEOUT = 20000;
 
 const cellPx = (g: TileGeo) => WORLD * Math.cos(g.lat[128] * Math.PI / 180) / (T * 2 ** g.z);
 
@@ -231,23 +252,42 @@ function usgs13(cogs: CogSet): Source {
   };
 }
 
-/** 3DEP dynamic mosaic: best available resolution (1 m lidar where it exists). Output grid = tile grid. */
+/** 3DEP dynamic mosaic: best available resolution (1 m lidar where it exists). Output grid = tile grid.
+    The server renders each request for 1-10 s whatever its size, so one 512 x 512 request covers the 2 x 2 block of
+    tiles around the tile (same pixel grid), and the neighbors along a line of sight come from that block. */
 function usgsBest(f: Fetch, minZ: number): Source {
-  return {
-    id: '3dep', covers: g => g.z >= minZ && usBoxes(g),
-    async fill(g, out) {
-      const x0 = g.x * T / (T * 2 ** g.z) * WORLD - WORLD / 2, x1 = (g.x + 1) * T / (T * 2 ** g.z) * WORLD - WORLD / 2;
-      const y1 = WORLD / 2 - g.y * T / (T * 2 ** g.z) * WORLD, y0 = WORLD / 2 - (g.y + 1) * T / (T * 2 ** g.z) * WORLD;
+  const blocks = new Lru<Promise<Float32Array>>(48), B = 2 * T;
+  const block = (z: number, bx: number, by: number): Promise<Float32Array> => {
+    const k = z + '/' + bx + '/' + by;
+    let p = blocks.get(k);
+    if (p) return p;
+    p = (async () => {
+      const s = WORLD / 2 ** (z - 1), x0 = bx * s - WORLD / 2, y1 = WORLD / 2 - by * s;
       const u = 'https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?f=image&format=tiff&pixelType=F32'
-        + `&bbox=${x0},${y0},${x1},${y1}&bboxSR=3857&imageSR=3857&size=${T},${T}&compression=None&interpolation=RSP_BilinearInterpolation&noDataInterpretation=esriNoDataMatchAny`;
-      const r = await f(u);
+        + `&bbox=${x0},${y1 - s},${x0 + s},${y1}&bboxSR=3857&imageSR=3857&size=${B},${B}&compression=None&interpolation=RSP_BilinearInterpolation&noDataInterpretation=esriNoDataMatchAny`;
+      const r = await f(u, { signal: AbortSignal.timeout(USGS_TIMEOUT) });
       if (!r.ok) throw new Error(`${r.status} 3DEP`);
       const ct = r.headers.get('content-type') || '';
       if (!/tiff|octet/.test(ct)) throw new Error('3DEP response');
       const tif = await fromArrayBuffer(await r.arrayBuffer()), im = await tif.getImage();
-      if (im.getWidth() !== T || im.getHeight() !== T) throw new Error('3DEP size');
+      if (im.getWidth() !== B || im.getHeight() !== B) throw new Error('3DEP size');
       const nd = im.getGDALNoData(), a = await im.readRasters({ samples: [0], interleave: true }) as unknown as ArrayLike<number>;
-      for (let k = 0; k < T * T; k++) if (Number.isNaN(out[k])) { const v = a[k]; if (valid(v) && v !== nd && v > -1000) out[k] = v; }
+      const o = new Float32Array(B * B);
+      for (let i = 0; i < B * B; i++) { const v = a[i]; o[i] = valid(v) && v !== nd && v > -1000 ? v : NaN; }
+      return o;
+    })();
+    p.catch(() => blocks.delete(k));
+    blocks.set(k, p);
+    return p;
+  };
+  return {
+    id: '3dep', slow: true, covers: g => g.z >= minZ && usBoxes(g),
+    async fill(g, out) {
+      const a = await block(g.z, g.x >> 1, g.y >> 1), ox = (g.x & 1) * T, oy = (g.y & 1) * T;
+      for (let j = 0; j < T; j++) for (let i = 0; i < T; i++) {
+        const k = j * T + i;
+        if (Number.isNaN(out[k])) { const v = a[(oy + j) * B + ox + i]; if (!Number.isNaN(v)) out[k] = v; }
+      }
     },
   };
 }
@@ -257,9 +297,16 @@ function gsi(png: PngPyramid): Source {
   return {
     id: 'gsi', covers: jpBoxes,
     async fill(g, out) {
-      if (g.z >= 15) for (const l of ['dem5a_png', 'dem5b_png', 'dem5c_png']) await png.fill(g, out, 15, u(l, 15), decodeGsi);
-      const L = Math.min(14, g.z);
-      await png.fill(g, out, L, u('dem_png', L), decodeGsi);
+      /* every layer is requested at once and applied in priority order */
+      const L = Math.min(14, g.z), layers: [number, (x: number, y: number) => string][] = [];
+      if (g.z >= 15) for (const l of ['dem5a_png', 'dem5b_png', 'dem5c_png']) layers.push([15, u(l, 15)]);
+      layers.push([L, u('dem_png', L)]);
+      const got = layers.map(([z, url]) => png.fetch(g, z, url, decodeGsi));
+      got.forEach(p => p.catch(() => { /* reported by the fill that awaits it */ }));
+      for (let i = 0; i < layers.length; i++) {
+        if (!out.some(Number.isNaN)) break;
+        png.apply(g, out, layers[i][0], await got[i]);
+      }
     },
   };
 }
@@ -291,7 +338,12 @@ function terrarium(png: PngPyramid): Source {
 }
 
 /* ---------- service ---------- */
-export interface TerrainResult { data: Float32Array; sources: string[] }
+export interface TerrainResult {
+  data: Float32Array;
+  sources: string[];
+  /** false: a quick tile that left out a slow source (not cached). */
+  final?: boolean;
+}
 /** Persistent store for complete tiles. */
 export interface TileCache {
   read(z: number, x: number, y: number): Promise<TerrainResult | null>;
@@ -310,25 +362,50 @@ export class Terrain {
   private f: Fetch;
   private chain: Source[];
   private mem = new Lru<Promise<TerrainResult>>(256);
-  private active = 0;
-  /** Per source: consecutive failures and the time it may be tried again. */
-  private health = new Map<string, { n: number; until: number }>();
-  private queue: (() => void)[] = [];
+  private quick = new Lru<Promise<TerrainResult>>(256);
+  /** Requests in flight and waiting, per host. */
+  private hosts = new Map<string, { active: number; queue: (() => void)[] }>();
+  /** Per source: consecutive failures, the time it may be tried again, and the last error (shared by tiles of one request). */
+  private health = new Map<string, { n: number; until: number; e?: unknown }>();
 
   private o: TerrainOptions;
 
   constructor(o: TerrainOptions) {
     this.o = o;
     /* a few requests at a time to each host keeps public services responsive */
-    this.f = (url, init) => this.limit(() => o.fetch(url, init));
+    this.f = (url, init) => this.limit(url, () => o.fetch(url, init));
     const cogs = new CogSet(this.f), png = new PngPyramid(this.f);
     this.chain = o.sources ?? [usgsBest(this.f, 15), usgs13(cogs), gsi(png), ...(o.browser ? [] : [copernicus(cogs)]), terrarium(png)];
   }
 
-  private async limit<R>(fn: () => Promise<R>): Promise<R> {
-    if (this.active >= 12) await new Promise<void>(r => this.queue.push(r));
-    this.active++;
-    try { return await fn(); } finally { this.active--; this.queue.shift()?.(); }
+  private async limit<R>(url: string, fn: () => Promise<R>): Promise<R> {
+    let host = '';
+    try { host = new URL(url).host; } catch { /* relative */ }
+    let h = this.hosts.get(host);
+    if (!h) this.hosts.set(host, h = { active: 0, queue: [] });
+    /* the 3DEP server takes seconds per request but works them in parallel */
+    if (h.active >= (host === 'elevation.nationalmap.gov' ? 16 : 12)) await new Promise<void>(r => h.queue.push(r));
+    h.active++;
+    try { return await fn(); } finally { h.active--; h.queue.shift()?.(); }
+  }
+
+  /** Tile without the slow sources (US lidar), for a first answer. Final (and the same as tile()) where none would be used or the tile is cached. */
+  quickTile(z: number, x: number, y: number): Promise<TerrainResult> {
+    if (!(Number.isInteger(z) && z >= 0 && z <= MAX_Z && Number.isInteger(x) && Number.isInteger(y) && y >= 0 && y < 2 ** z)) return Promise.reject(new RangeError('tile'));
+    x = ((x % 2 ** z) + 2 ** z) % 2 ** z;
+    const g = tileGeo(z, x, y);
+    if (!this.chain.some(s => s.slow && s.covers(g))) return this.tile(z, x, y).then(r => ({ ...r, final: true }));
+    const k = z + '/' + x + '/' + y;
+    let p = this.quick.get(k);
+    if (p) return p;
+    p = (async () => {
+      const c = this.o.cache && await this.o.cache.read(z, x, y).catch(() => null);
+      if (c) return { ...c, final: true };
+      return { ...(await this.compose(g, true)), final: false };
+    })();
+    p.catch(() => this.quick.delete(k));
+    this.quick.set(k, p);
+    return p;
   }
 
   /** Elevation tile (m). Rejects when part of the tile could not be loaded. */
@@ -351,39 +428,49 @@ export class Terrain {
         if (c) return c;
       } catch { /* not cached */ }
     }
-    const g = tileGeo(z, x, y), out = new Float32Array(T * T).fill(NaN), sources: string[] = [];
+    const r = await this.compose(tileGeo(z, x, y), false);
+    /* a tile completed by a fallback after a network failure is served but not kept */
+    if (this.o.cache && !r.failed) this.o.cache.write(z, x, y, { data: r.data, sources: r.sources }).catch(() => { /* cache is best effort */ });
+    return { data: r.data, sources: r.sources, final: true };
+  }
+
+  private async compose(g: TileGeo, quick: boolean): Promise<TerrainResult & { failed: boolean }> {
+    const out = new Float32Array(T * T).fill(NaN), sources: string[] = [];
     let failed = false;
     for (const s of this.chain) {
       if (!out.some(Number.isNaN)) break;
-      if (!s.covers(g)) continue;
+      if (!s.covers(g) || (quick && s.slow)) continue;
       const h = this.health.get(s.id);
       if (h && h.until > Date.now()) { failed = true; continue; }
       const before = out.reduce((c, v) => c + (Number.isNaN(v) ? 1 : 0), 0);
       try {
         await s.fill(g, out);
         this.health.delete(s.id);
-      } catch {
+      } catch (e) {
         failed = true;
         /* a source that keeps failing is rested for two minutes so tiles do not wait on it */
+        if (h?.e === e) continue;
         const n = (h?.n ?? 0) + 1;
-        this.health.set(s.id, { n, until: n >= 3 ? Date.now() + 120000 : 0 });
+        this.health.set(s.id, { n, until: n >= 3 ? Date.now() + 120000 : 0, e });
         continue;
       }
       const after = out.reduce((c, v) => c + (Number.isNaN(v) ? 1 : 0), 0);
       if (after < before) sources.push(s.id);
     }
     if (out.some(Number.isNaN)) throw new Error('terrain unavailable');
-    /* a tile completed by a fallback after a network failure is served but not kept */
-    if (this.o.cache && !failed) this.o.cache.write(z, x, y, { data: out, sources }).catch(() => { /* cache is best effort */ });
-    return { data: out, sources };
+    return { data: out, sources, failed };
   }
 
-  /** HTTP response for /api/terrain/z/x/y: little-endian Float32 meters, sources in X-Terrain-Source. */
-  async response(z: number, x: number, y: number): Promise<Response> {
+  /** HTTP response for /api/terrain/z/x/y (?quick=1 for quickTile): little-endian Float32 meters, sources in X-Terrain-Source,
+      X-Terrain-Final 0 on a quick tile that is not the final one. */
+  async response(z: number, x: number, y: number, quick = false): Promise<Response> {
     try {
-      const r = await this.tile(z, x, y);
+      const r = quick ? await this.quickTile(z, x, y) : await this.tile(z, x, y);
       return new Response(new Uint8Array(r.data.buffer as ArrayBuffer, r.data.byteOffset, r.data.byteLength), {
-        headers: { 'Content-Type': 'application/octet-stream', 'X-Terrain-Source': r.sources.join(','), 'Cache-Control': 'max-age=86400' },
+        headers: {
+          'Content-Type': 'application/octet-stream', 'X-Terrain-Source': r.sources.join(','), 'X-Terrain-Final': r.final === false ? '0' : '1',
+          'Cache-Control': r.final === false ? 'no-store' : 'max-age=86400',
+        },
       });
     } catch (e) {
       return new Response(e instanceof RangeError ? 'Bad tile' : 'Unavailable', { status: e instanceof RangeError ? 400 : 502 });

@@ -62,7 +62,7 @@ export function createApp(db: PlannerDb, opts: AppOptions): express.Express {
 
   const terrain = opts.terrain;
   if (terrain) app.get('/api/terrain/:z/:x/:y', async (req, res) => {
-    const r = await terrain.response(Number(req.params.z), Number(req.params.x), Number(req.params.y));
+    const r = await terrain.response(Number(req.params.z), Number(req.params.x), Number(req.params.y), req.query.quick !== undefined);
     res.status(r.status);
     r.headers.forEach((v, k) => res.setHeader(k, v));
     res.send(Buffer.from(await r.arrayBuffer()));
