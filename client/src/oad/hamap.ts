@@ -5,7 +5,7 @@ import { $, esc, flash, tw, uid } from '../lib/dom';
 import { gridOf, parseLocNear } from '../lib/mgrs';
 import { FT } from '../lib/geo';
 import { minVisAlt, buffered, haMeasure, haScore, haCellAt, haColor, type HaCell, type HaMeasure, type HaInput } from '../analysis/hamap';
-import { THREATS, thRange } from '../analysis/threats';
+import { thOptions, thRangeNow } from '../slides/threatLib';
 import type { CoveragePoint, HaMap, OverlayPoint, Scope, Slide } from '../data/types';
 import { P, LL, PW, PH, ROT, fc, mpx, pagePt } from './page';
 import { SK, trps } from './overlays';
@@ -214,7 +214,7 @@ export function hmEditor(): void {
   const ts = trps();
   trpSig = ts.map(t => t.id + t.num + t.name).join();
   $('hmtrps').innerHTML = ts.length ? ts.map(t => `<label class="tg"><input type="checkbox" data-trp="${t.id}"${h.trps.includes(t.id) ? ' checked' : ''}><span>${esc(t.num)}${t.name ? ' ' + esc(t.name) : ''}</span></label>`).join('') : '<span class="lb">None</span>';
-  const thOpts = (v: CoveragePoint) => `<option value="">Custom</option>` + (['SAM', 'ADA'] as const).map(g => `<optgroup label="${g}">${THREATS[g].map(([n]) => `<option${v.sys === n ? ' selected' : ''}>${esc(n)}</option>`).join('')}</optgroup>`).join('');
+  const thOpts = (v: CoveragePoint) => thOptions(v.sys);
   const card = (v: CoveragePoint, th: boolean) => `<div class="card${V.sel === v.id ? ' sel' : ''}" data-hid="${v.id}">
     <div class="r"><span class="k">${th ? 'TH' : 'CP'}</span><input data-v="name" value="${esc(v.name || '')}" style="flex:1"><button class="x" data-hdel="${v.id}" title="Delete">&times;</button></div>
     ${th ? `<div class="r"><span class="lb">System</span><select data-v="sys" style="flex:1">${thOpts(v)}</select></div>` : ''}
@@ -263,7 +263,7 @@ export function initHM(): void {
       const r = parseLocNear(x, fc!);
       if (!r) { flash('Invalid grid.'); el.value = gridOf(v.lat, v.lon); return; }
       v.lat = r[0]; v.lon = r[1];
-    } else if (k === 'sys') { v.sys = x; if (x) { v.name = x.toUpperCase(); v.rng = thRange(x); } }
+    } else if (k === 'sys') { v.sys = x; if (x) { v.name = x.toUpperCase(); v.rng = thRangeNow(x) ?? ''; } }
     else if (k === 'rng') { const n = parseFloat(x); v.rng = isNaN(n) ? '' : n; }
     else if (k === 'ht') { const n = parseFloat(x); v.ht = isNaN(n) ? 0 : n; }
     else if (k === 'name') v.name = x.toUpperCase();

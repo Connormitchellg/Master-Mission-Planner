@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TEMPLATES, TPL, BASE_DECK, entryPages, textLines, fmtDate, type Ctx } from '../client/src/deck/templates';
+import { TEMPLATES, TPL, BASE_DECK, REF_ORDER, refInsertAt, libraryGroups, entryPages, textLines, fmtDate, type Ctx } from '../client/src/deck/templates';
 import type { Scope } from '../client/src/data/types';
 
 const scope = (rows: Record<string, any[]> = {}, brief: Record<string, string> = {}): Scope => ({
@@ -11,7 +11,21 @@ const texts = (nodes: any[]): string => JSON.stringify(nodes);
 
 describe('brief deck templates', () => {
   it('standard deck uses only known templates', () => {
-    for (const id of BASE_DECK) expect(TPL[id], id).toBeTruthy();
+    for (const id of [...BASE_DECK, ...REF_ORDER]) expect(TPL[id], id).toBeTruthy();
+  });
+  it('starter deck is the minimal set', () => {
+    expect(BASE_DECK).toEqual(['cover', 'p-slap', 'threats', 'conops', 'p-oad', 'admin']);
+  });
+  it('library lists every template once, grouped', () => {
+    const ids = libraryGroups().flatMap(g => g.items.map(t => t.id));
+    expect(ids.sort()).toEqual(TEMPLATES.map(t => t.id).sort());
+  });
+  it('adds library slides in briefing order', () => {
+    const deck = BASE_DECK.map(t => ({ t }));
+    expect(refInsertAt(deck, 'wx')).toBe(1);
+    expect(refInsertAt(deck, 'acms')).toBe(5);
+    expect(refInsertAt(deck, 'questions')).toBe(6);
+    expect(refInsertAt([], 'cover')).toBe(0);
     expect(new Set(TEMPLATES.map(t => t.id)).size).toBe(TEMPLATES.length);
   });
   it('every template lays out an empty mission', () => {
@@ -51,7 +65,7 @@ describe('brief deck templates', () => {
     const sc = scope();
     (sc as any).points = [{ id: 'h', kind: 'HA', num: 'W30', name: 'HA WENDY', lat: 33.25, lon: -115.33, elev: 800, wk: 2, hk: 1.5, fah: '090-120', alt: '300-800' },
       { id: 'b', kind: 'BP', num: 'W31', name: 'BP SALLY', lat: NaN, lon: NaN, elev: null }];
-    expect(BASE_DECK).toContain('acms');
+    expect(REF_ORDER).toContain('acms');
     const s = texts(entryPages(ctx(sc), { id: 'x', t: 'acms' })[0].nodes);
     expect(s).toContain('HA WENDY'); expect(s).toContain('090-120'); expect(s).toContain('2 x 1.5'); expect(s).toContain('BP SALLY');
   });

@@ -4,8 +4,8 @@ import { S, save } from '../state';
 import type { DeckEntry, Slide } from '../data/types';
 import { $, esc, flash, show, uid } from '../lib/dom';
 import { FIELDS, setField, getField } from '../data/brief';
-import { TEMPLATES, TPL, PW, PH, PRODUCT_NAMES } from './templates';
-import { ensureDeck, deckPages, baseDeck, productSlides, type DeckPage } from './model';
+import { TPL, PW, PH, PRODUCT_NAMES, libraryGroups, refInsertAt, entryPages, type Template } from './templates';
+import { ensureDeck, deckPages, deckCtx, baseDeck, productSlides, type DeckPage } from './model';
 import { pageHtml } from './render';
 import { exportBrief, captureProducts, busyExport, progress } from '../export/deck';
 
@@ -31,6 +31,7 @@ const CSS = `
 #kmain{flex:1;display:flex;flex-direction:column;min-width:0}
 #ktools{display:flex;align-items:center;gap:8px;padding:8px 14px;border-bottom:1px solid var(--line);min-height:38px}
 #ktools b{font-size:14px}
+#ktools .lb{color:var(--mute);font-size:12px}
 #kstage{flex:1;position:relative;overflow:hidden}
 #kpage{position:absolute;left:0;top:0;width:${PW}px;height:${PH}px;background:#fff;color:#000;transform-origin:0 0;box-shadow:0 4px 30px rgba(0,0,0,.6);overflow:hidden}
 .pg-svg{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
@@ -38,13 +39,26 @@ const CSS = `
 #kpage .pg-edit{outline:2px dashed #e0a800;outline-offset:2px;cursor:text}
 #kpage .pg-edit:hover{background:rgba(255,230,0,.08)}
 #kpage textarea.ked{position:absolute;font:400 19.4px Arial,Helvetica,sans-serif;color:#000;background:#fffde0;border:2px solid #e0a800;padding:2px;resize:none;z-index:5}
-#kadd{position:relative}
-#kmenu{display:none;position:absolute;right:0;top:calc(100% + 4px);background:var(--ui2);border:1px solid var(--line);border-radius:6px;padding:6px;z-index:50;width:520px;max-height:70vh;overflow:auto;column-count:2}
-#kmenu.open{display:block}
-#kmenu .kg{break-inside:avoid;margin-bottom:8px}
-#kmenu .kg b{display:block;font-size:11px;text-transform:uppercase;color:var(--mute);padding:2px 6px}
-#kmenu button{display:block;width:100%;text-align:left;border:0;background:none;padding:4px 8px;border-radius:4px}
-#kmenu button:hover{background:var(--acc);color:#04121f}
+.kseg{display:inline-flex;border:1px solid var(--line);border-radius:5px;overflow:hidden}
+.kseg button{border:0;border-radius:0;padding:3px 9px;background:none;font-size:12px}
+.kseg button+button{border-left:1px solid var(--line)}
+.kseg button.on{background:var(--acc);color:#04121f}
+#klibb.on{background:var(--acc);color:#04121f}
+#klib{width:316px;flex:none;overflow-y:auto;padding:8px 10px 12px;border-left:1px solid var(--line);background:var(--ui2)}
+#klib.off{display:none}
+#klib h4{margin:10px 2px 6px;font:600 11px system-ui;text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}
+#klib h4:first-child{margin-top:2px}
+.klg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.kli{cursor:pointer;min-width:0}
+.kli .kf{width:142px;height:106.5px;overflow:hidden;position:relative;background:#fff;border:2px solid transparent;border-radius:3px}
+.kli:hover .kf{border-color:var(--acc)}
+.kli .kf>div{transform:scale(.142);transform-origin:0 0;width:${PW}px;height:${PH}px;position:absolute;left:0;top:0}
+.kli .kt{display:flex;align-items:center;gap:4px;font-size:11.5px;margin-top:3px}
+.kli .kt span:first-child{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kli .kin{font-size:10.5px;color:var(--mute)}
+.kli .kseg{margin-top:3px}
+.kli .kseg button{padding:1px 6px;font-size:11px}
+#ksort.ldrop{box-shadow:inset 0 0 0 2px var(--acc)}
 `;
 
 function ctxName(e: DeckEntry): string {
@@ -52,6 +66,15 @@ function ctxName(e: DeckEntry): string {
   if (!t) return e.t;
   if (t.product && e.src && e.src !== 'all') { const s = ((S.slides || []) as Slide[]).find(x => x.id === e.src); return s ? s.name : t.name; }
   return t.name;
+}
+
+/** Short layout label. */
+const vShort = (id: string) => id === 'table' ? 'Table' : id;
+
+/** Layout switch for a template with variants. */
+function seg(t: Template, v: string | undefined, attr: string): string {
+  const cur = v || t.variants![0].id;
+  return `<span class="kseg">${t.variants!.map(x => `<button data-${attr}="${x.id}" class="${x.id === cur ? 'on' : ''}" title="${esc(x.label)}">${vShort(x.id)}</button>`).join('')}</span>`;
 }
 
 function fit(): void {
@@ -68,7 +91,7 @@ function tools(): void {
   if (!p) { box.innerHTML = ''; return; }
   const e = p.entry, t = TPL[e.t], deck = ensureDeck(), i = deck.indexOf(e);
   let h = `<b>${esc(ctxName(e))}</b>`;
-  if (t && t.variants) h += `<select id="kvar">${t.variants.map(v => `<option value="${v.id}" ${(e.v || t.variants![0].id) === v.id ? 'selected' : ''}>${esc(v.label)}</option>`).join('')}</select>`;
+  if (t && t.variants) h += `<span class="lb">Layout</span>${seg(t, e.v, 'kv')}`;
   if (t && t.product) {
     const ss = ((S.slides || []) as Slide[]).filter(s => s.type === t.product);
     h += `<select id="ksrc"><option value="all">All ${esc(PRODUCT_NAMES[t.product])} slides</option>${ss.map(s => `<option value="${s.id}" ${e.src === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>`;
@@ -95,11 +118,37 @@ export function renderDeck(keepEntry?: DeckEntry): void {
   sel = Math.max(0, Math.min(sel, pages.length - 1));
   renderSorter();
   renderMain();
+  renderLib();
 }
 
-function menuHtml(): string {
-  const groups = [...new Set(TEMPLATES.map(t => t.group))];
-  return groups.map(g => `<div class="kg"><b>${esc(g)}</b>${TEMPLATES.filter(t => t.group === g).map(t => `<button data-kt="${t.id}">${esc(t.name)}</button>`).join('')}</div>`).join('');
+/* ---------------- library ---------------- */
+
+/** Layout picked in the library per template. */
+const LIBV = new Map<string, string>();
+const libOn = (): boolean => localStorage.getItem('mmp.klib') !== '0';
+
+function renderLib(): void {
+  const box = $('klib');
+  box.classList.toggle('off', !libOn());
+  $('klibb').classList.toggle('on', libOn());
+  if (!libOn()) { fit(); return; }
+  const c = deckCtx(), inDeck = new Map<string, number>();
+  for (const e of ensureDeck()) inDeck.set(e.t, (inDeck.get(e.t) || 0) + 1);
+  box.innerHTML = libraryGroups().map(g => `<h4>${esc(g.group)}</h4><div class="klg">${g.items.map(t => {
+    const v = LIBV.get(t.id), pg = entryPages(c, { id: 'lib', t: t.id, v })[0], n = inDeck.get(t.id) || 0;
+    return `<div class="kli" data-lt="${t.id}" draggable="true" title="${esc(t.name)}"><div class="kf"><div>${pg ? pageHtml(pg.nodes, PW, PH) : ''}</div></div>
+      <div class="kt"><span>${esc(t.name)}</span>${n ? `<span class="kin">${n > 1 ? n + ' ' : ''}&#10003;</span>` : ''}</div>${t.variants ? seg(t, v, 'lv') : ''}</div>`;
+  }).join('')}</div>`).join('');
+  fit();
+}
+
+/** Adds a template to the deck at a deck index, or where it falls in briefing order. */
+function addEntry(t: string, at?: number): void {
+  const d = ensureDeck(), ne: DeckEntry = { id: uid(), t };
+  const v = LIBV.get(t);
+  if (v) ne.v = v;
+  d.splice(at ?? refInsertAt(d, t), 0, ne);
+  save(); renderDeck(ne);
 }
 
 function moveEntry(e: DeckEntry, to: number): void {
@@ -148,23 +197,25 @@ export function initDeck(): void {
   v.id = 'deck'; v.className = 'view';
   v.innerHTML = `<div id="kbar"><button id="kback">&larr; Back</button><b>Brief</b><span class="grow"></span>
     <button id="kreset">Standard deck</button><button id="krender">Render products</button>
-    <div id="kadd"><button id="kaddb" class="pri">+ Add slide</button><div id="kmenu">${menuHtml()}</div></div>
-    <button id="kexport" class="pri">Export PowerPoint</button></div>
-    <div id="kbody"><div id="ksort"></div><div id="kmain"><div id="ktools"></div><div id="kstage"><div id="kpage"></div></div></div></div>`;
+    <button id="klibb">Library</button><button id="kexport" class="pri">Export PowerPoint</button></div>
+    <div id="kbody"><div id="ksort"></div><div id="kmain"><div id="ktools"></div><div id="kstage"><div id="kpage"></div></div></div><div id="klib"></div></div>`;
   document.body.appendChild(v);
 
   $('kback').onclick = () => { save(); show(back); if (onBack) onBack(); };
-  $('kaddb').onclick = e => { e.stopPropagation(); $('kmenu').classList.toggle('open'); };
-  document.addEventListener('click', e => { if (!(e.target as HTMLElement).closest('#kadd')) $('kmenu').classList.remove('open'); });
-  $('kmenu').onclick = e => {
-    const b = (e.target as HTMLElement).closest('[data-kt]') as HTMLElement | null;
-    if (!b) return;
-    $('kmenu').classList.remove('open');
-    const d = ensureDeck(), cur = pages[sel]?.entry, at = cur ? d.indexOf(cur) + 1 : d.length;
-    const ne: DeckEntry = { id: uid(), t: b.dataset.kt! };
-    d.splice(at, 0, ne);
-    save(); renderDeck(ne);
-  };
+  $('klibb').onclick = () => { localStorage.setItem('mmp.klib', libOn() ? '0' : '1'); renderLib(); };
+  $('klib').addEventListener('click', e => {
+    const el = e.target as HTMLElement, lv = el.closest('[data-lv]') as HTMLElement | null, it = el.closest('[data-lt]') as HTMLElement | null;
+    if (!it) return;
+    if (lv) { LIBV.set(it.dataset.lt!, lv.dataset.lv!); renderLib(); return; }
+    addEntry(it.dataset.lt!);
+  });
+  let libDrag: string | null = null;
+  $('klib').addEventListener('dragstart', e => {
+    const it = (e.target as HTMLElement).closest('[data-lt]') as HTMLElement | null;
+    libDrag = it ? it.dataset.lt! : null;
+    if (libDrag && e.dataTransfer) { e.dataTransfer.setData('text/plain', libDrag); e.dataTransfer.effectAllowed = 'copy'; }
+  });
+  $('klib').addEventListener('dragend', () => { libDrag = null; $('ksort').classList.remove('ldrop'); $('ksort').querySelectorAll('.drop').forEach(x => x.classList.remove('drop')); });
   $('kreset').onclick = () => {
     if (!confirm('Replace this deck with the standard deck?')) return;
     S.deck = baseDeck(); sel = 0; save(); renderDeck();
@@ -186,28 +237,35 @@ export function initDeck(): void {
   let drag: DeckEntry | null = null;
   $('ksort').addEventListener('dragstart', e => { const t = (e.target as HTMLElement).closest('[data-pg]') as HTMLElement | null; drag = t ? pages[+t.dataset.pg!].entry : null; });
   $('ksort').addEventListener('dragover', e => {
-    if (!drag) return;
+    if (!drag && !libDrag) return;
     e.preventDefault();
     $('ksort').querySelectorAll('.drop').forEach(x => x.classList.remove('drop'));
-    (e.target as HTMLElement).closest('[data-pg]')?.classList.add('drop');
+    const t = (e.target as HTMLElement).closest('[data-pg]');
+    t?.classList.add('drop');
+    $('ksort').classList.toggle('ldrop', !!libDrag && !t);
   });
+  $('ksort').addEventListener('dragleave', e => { if (e.target === $('ksort')) $('ksort').classList.remove('ldrop'); });
   $('ksort').addEventListener('drop', e => {
     e.preventDefault();
     const t = (e.target as HTMLElement).closest('[data-pg]') as HTMLElement | null;
-    if (drag && t) moveEntry(drag, ensureDeck().indexOf(pages[+t.dataset.pg!].entry));
-    drag = null;
+    const at = t ? ensureDeck().indexOf(pages[+t.dataset.pg!].entry) : ensureDeck().length;
+    if (drag && t) moveEntry(drag, at);
+    else if (libDrag) addEntry(libDrag, at);
+    drag = null; libDrag = null;
+    $('ksort').classList.remove('ldrop');
   });
   $('ksort').addEventListener('dragend', () => { drag = null; $('ksort').querySelectorAll('.drop').forEach(x => x.classList.remove('drop')); });
   $('ktools').addEventListener('change', e => {
     const t = e.target as HTMLSelectElement, en = pages[sel]?.entry;
     if (!en) return;
-    if (t.id === 'kvar') en.v = t.value;
     if (t.id === 'ksrc') { if (t.value === 'all') delete en.src; else en.src = t.value; }
     save(); renderDeck(en);
   });
   $('ktools').addEventListener('click', e => {
     const id = (e.target as HTMLElement).id, en = pages[sel]?.entry, d = ensureDeck();
     if (!en) return;
+    const kv = (e.target as HTMLElement).closest('[data-kv]') as HTMLElement | null;
+    if (kv) { en.v = kv.dataset.kv; save(); renderDeck(en); return; }
     const i = d.indexOf(en);
     if (id === 'kup' && i > 0) moveEntry(en, i - 1);
     if (id === 'kdn' && i < d.length - 1) moveEntry(en, i + 2);
