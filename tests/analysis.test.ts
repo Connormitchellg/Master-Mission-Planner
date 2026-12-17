@@ -1,22 +1,34 @@
 import { describe, expect, it } from 'vitest';
-import { tofFor, ccFor, CC_HI, CC_LO } from '../client/src/analysis/hellfire';
+import { GEN_HI, GEN_LO, ccAt, maxKm, modeRows, tofAt } from '../client/src/analysis/firemodes';
 import { lowestLos, shotNumbers, type ProfileSample } from '../client/src/analysis/los';
 import { thRange } from '../client/src/analysis/threats';
 import { viewshed } from '../client/src/analysis/viewshed';
 
-describe('Hellfire tables', () => {
-  it('interpolates time of flight', () => {
-    expect(tofFor(1)).toBe(4);
-    expect(tofFor(7.3)).toBe(34);
-    expect(tofFor(7)).toBe(32);
-    expect(tofFor(8.1)).toBeNull();
+describe('fire modes', () => {
+  it('generic tables add 5 s per km', () => {
+    expect(GEN_LO.map(r => r.tof)).toEqual([5, 10, 15, 20, 25, 30, 35]);
+    expect(maxKm(GEN_LO)).toBe(7);
+    expect(maxKm(GEN_HI)).toBe(10);
+  });
+  it('interpolates and extrapolates time of flight', () => {
+    const rows = [{ km: 2, tof: 6, cc: 100 }, { km: 4, tof: 16, cc: 200 }];
+    expect(tofAt(rows, 1)).toBe(3);
+    expect(tofAt(rows, 3)).toBe(11);
+    expect(tofAt(rows, 6)).toBe(26);
+    expect(tofAt(GEN_HI, 12.4)).toBe(62);
   });
   it('rounds cloud clearance distance up', () => {
-    expect(ccFor(CC_HI, 3)).toBe(900);
-    expect(ccFor(CC_HI, 3.1)).toBe(1150);
-    expect(ccFor(CC_HI, 7.3)).toBe(1500);
-    expect(ccFor(CC_LO, 7.3)).toBeNull();
-    expect(ccFor(CC_LO, 6.9)).toBe(300);
+    expect(ccAt(GEN_HI, 3)).toBe(1100);
+    expect(ccAt(GEN_HI, 3.1)).toBe(1200);
+    expect(ccAt(GEN_HI, 10.1)).toBeNull();
+    expect(ccAt(GEN_LO, 6.9)).toBe(300);
+  });
+  it('uses user tables, generic when empty', () => {
+    expect(modeRows(null, 'lo').generic).toBe(true);
+    expect(modeRows({ lo: [] }, 'lo').generic).toBe(true);
+    const u = modeRows({ lo: [{ km: 5, tof: 9, cc: 1 }, { km: 3, tof: 7, cc: 2 }, { km: NaN, tof: 1, cc: 1 }] }, 'lo');
+    expect(u.generic).toBe(false);
+    expect(u.rows.map(r => r.km)).toEqual([3, 5]);
   });
 });
 
@@ -43,9 +55,27 @@ describe('line of sight', () => {
 
   it('rounds the shot numbers', () => {
     const n = shotNumbers({ D: 7300, prof: [], g0: 640, tz: 410, need: 1234, crit: 0 }, { targetElev: 400 });
-    expect(n).toMatchObject({ km: 7.3, msl: 1300, agl: 700, hat: 900, tof: 34, hi: 2800, lo: null, losMin: 1300 });
+    expect(n).toMatchObject({ km: 7.3, msl: 1300, agl: 700, hat: 900, losMin: 1300, hi: { tof: 37, cc: 2900, generic: true } });
     expect(shotNumbers({ D: 3000, prof: [], g0: 640, tz: 410, need: 700, crit: 0 }, { minAgl: 300 }).msl).toBe(1000);
     expect(shotNumbers({ D: 3000, prof: [], g0: 640, tz: 410, need: 700, crit: 0 }, { altOverride: 2500 }).msl).toBe(2500);
+  });
+
+  it('low mode inside its range uses the firing point', () => {
+    const n = shotNumbers({ D: 5000, prof: flat(5000, 100), g0: 100, tz: 100, need: 100, crit: 0 }, {});
+    expect(n.lo).toMatchObject({ tof: 25, cc: 350, generic: true, at: null });
+  });
+
+  it('low mode past its range launches from the maximum range point', () => {
+    const prof = flat(9000, 0);
+    prof[100][1] = 2000; /* ridge 1 km out sets the full-length altitude */
+    prof[700][1] = 500; /* ridge 7 km out, 2 km from the target */
+    const x = { D: 9000, prof, g0: 0, tz: 0, ...lowestLos(prof, 9000, 0) };
+    const n = shotNumbers(x, { modes: { lo: [{ km: 3, tof: 10, cc: 100 }, { km: 7, tof: 20, cc: 300 }] } });
+    expect(n.msl).toBe(2300);
+    expect(n.lo!.generic).toBe(false);
+    expect(n.lo!.at).toMatchObject({ d: 2000, km: 7, msl: 1800, agl: 1800, hat: 1800 });
+    expect(n.lo).toMatchObject({ tof: 20, cc: 2100 });
+    expect(n.hi).toMatchObject({ tof: 45, cc: 4000 });
   });
 });
 
