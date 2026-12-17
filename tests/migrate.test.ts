@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildDoc, fixSlides, isPristine, mergeDocs, parseImport, EXPORT_FORMAT, LEGACY_EXPORT_FORMAT, copyMission } from '../client/src/data/migrate';
+import { buildDoc, fixSlides, isPristine, mergeDocs, parseImport, EXPORT_FORMAT, LEGACY_EXPORT_FORMAT, copyMission, missionFrom } from '../client/src/data/migrate';
 
 const v4 = () => ({
   masters: [{ id: 'm1', name: 'Generic Road to War', points: [], lines: [], slides: [], missions: [{ id: 'x1', name: 'One', points: [], lines: [], slides: [{ id: 's1', type: 'oad', name: 'OAD 1', frame: { c: [33, -117], scale: 50000, w: 10, h: 7.5 } }], slide: 's1' }] }],
@@ -86,5 +86,30 @@ describe('copy mission to another master', () => {
     expect(c.comm).toEqual(from.comm); expect(c.stack).toEqual([['2K', 'FW']]); expect(c.tpl).toBe(from.tpl); expect(c.data).toEqual({ ver: 'v3' });
     expect(c.points).toEqual([{ id: 'p' }]); expect(c.slides).toEqual([{ id: 's' }]);
     c.comm[0][0] = 'Z'; expect(from.comm[0][0]).toBe('A1'); expect(x.comm).toBeNull();
+  });
+});
+
+describe('master only pre-fills', () => {
+  const master = (): any => ({ id: 'm', name: 'M', comm: [['A1', 'DASC', 'X', '1', 'RED']], stack: [['1K', 'RW']], tpl: 'TPL\n1) IDF', data: { oca: '500' },
+    points: [{ id: 'p', kind: 'HA' }], lines: [{ id: 'l', kind: 'route' }], slides: [{ id: 's' }], brief: { event: 'E' },
+    rows: { assets: [{ id: 'a', cs: 'LUKY 11', cat: 'Contingency' }] } });
+  it('gives existing missions their own copy of blocks they took live, and tags master copies', () => {
+    const m = master();
+    m.missions = [{ id: 'x', name: 'X', comm: null, stack: [['2K', 'FW']], tpl: null, data: null, points: [{ id: 'p' }, { id: 'q' }], lines: [{ id: 'l' }], slides: [],
+      rows: { assets: [{ id: 'a', cs: 'LUKY 11' }, { id: 'b', cs: 'VIPER 21' }] } }];
+    const d = buildDoc({ v4: { masters: [m], cm: 'm', cur: 'master', mig5: 1, mig6: 1, mig7: 1 } });
+    const x: any = d.masters[0].missions[0];
+    expect(x.comm).toEqual(m.comm); expect(x.tpl).toBe(m.tpl); expect(x.data).toEqual({ oca: '500' }); expect(x.stack).toEqual([['2K', 'FW']]);
+    expect(x.points.map((p: any) => !!p.fm)).toEqual([true, false]); expect(x.lines[0].fm).toBe(true);
+    expect(x.rows.assets.map((r: any) => r.fm)).toEqual(['1', undefined]);
+    expect(d.mig8).toBe(1);
+  });
+  it('copies everything but slides into a new mission; later master edits do not reach it', () => {
+    const m = master(), x: any = missionFrom(m, 'n');
+    expect(x.comm).toEqual(m.comm); expect(x.slides).toEqual([]); expect(x.brief).toEqual({ event: 'E' });
+    expect(x.rows.assets[0]).toMatchObject({ cs: 'LUKY 11', fm: '1' }); expect(x.points[0].fm).toBe(true);
+    m.comm[0][2] = 'CHANGED'; m.rows.assets[0].cs = 'CHANGED';
+    expect(x.comm[0][2]).toBe('X'); expect(x.rows.assets[0].cs).toBe('LUKY 11');
+    expect(m.rows.assets[0].fm).toBeUndefined();
   });
 });

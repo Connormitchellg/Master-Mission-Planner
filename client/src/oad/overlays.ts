@@ -5,6 +5,8 @@ import { D2R, R2D } from '../lib/mgrs';
 import { brg, distNM, pad3 } from '../lib/geo';
 import type { OverlayLine, OverlayPoint, OverlayShape, PointKind } from '../data/types';
 import { nextPointNum } from '../data/brief';
+import { syncRoutes } from '../data/routes';
+import { DASH, drawColor } from '../data/drawing';
 import { P, LL, PW, PH, fc, mpx, magOf, pageAng } from './page';
 import { edgeExit } from '../analysis/offmap';
 import { draft } from './overlayEditor';
@@ -109,7 +111,6 @@ function drawPt(p: OverlayPoint): string {
   return o;
 }
 
-const DASH: Record<string, string> = { solid: '', dashed: '18 9', dotted: '4.2 4.2' };
 const dashK = (st: string, K: number) => DASH[st] ? `stroke-dasharray="${DASH[st].split(' ').map(v => (+v * K).toFixed(2)).join(' ')}"` : '';
 
 /** Point and angle at distance d along a polyline (extends past both ends). */
@@ -124,17 +125,20 @@ function alongPl(px: number[][], d: number): [number, number, number] {
 }
 
 function drawLine(l: OverlayLine): string {
-  const K = SK(), px = l.pts.map(q => P(q[0], q[1])), s = V.sel === l.id, id = l.id;
+  if (l.kind === 'route' && S.vis.routes === false) return '';
+  /* a route follows its waypoints: drag the waypoints, not the line */
+  const K = SK(), px = l.pts.map(q => P(q[0], q[1])), s = V.sel === l.id && !l.wp, id = l.id;
   if (px.length < 2) return '';
   const d = 'M' + px.map(q => q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join('L');
-  let o = `<path d="${d}" fill="none" stroke="#000" stroke-width="${(l.style === 'dotted' ? 4.2 : 4) * K}" stroke-linecap="butt" stroke-linejoin="round" ${dashK(l.style, K)}/>`;
-  o += `<path class="hits" data-act="lmove" data-id="${id}" d="${d}" fill="none" stroke="#000" stroke-opacity="0" stroke-width="${14 * K}"/>`;
+  const col = (l.kind || 'line') === 'line' ? drawColor(l) : '#000';
+  let o = `<path d="${d}" fill="none" stroke="${col}" stroke-width="${(l.style === 'dotted' ? 4.2 : 4) * K}" stroke-linecap="butt" stroke-linejoin="round" ${dashK(l.style, K)}/>`;
+  o += `<path class="hits" data-act="${l.wp ? 'lsel' : 'lmove'}" data-id="${id}" d="${d}" fill="none" stroke="#000" stroke-opacity="0" stroke-width="${14 * K}"/>`;
   const n = px.length;
   let Ltot = 0;
   for (let i = 1; i < n; i++) Ltot += Math.hypot(px[i][0] - px[i - 1][0], px[i][1] - px[i - 1][1]);
   if (l.arrow) {
     const [ax, ay] = px[n - 2], [bx, by] = px[n - 1], an = Math.atan2(by - ay, bx - ax) * R2D;
-    o += `<g transform="translate(${bx.toFixed(1)} ${by.toFixed(1)}) rotate(${an.toFixed(1)}) scale(${K.toFixed(4)})"><path d="M4 0L-12 7L-12 -7Z" fill="#000"/></g>`;
+    o += `<g transform="translate(${bx.toFixed(1)} ${by.toFixed(1)}) rotate(${an.toFixed(1)}) scale(${K.toFixed(4)})"><path d="M4 0L-12 7L-12 -7Z" fill="${col}"/></g>`;
   }
   if (l.kind === 'pl') {
     /* phase line: "PL NAME" at both ends */
@@ -173,7 +177,7 @@ function drawShape(sh: OverlayShape): string {
   else body = `<path d="M${-w / 2} 0H${w / 2}M0 ${-w / 2}V${w / 2}"/>`;
   const rot = sh.rot || 0;
   let o = `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${rot.toFixed(1)})">`;
-  o += `<g fill="none" stroke="#000" stroke-width="${sw}" stroke-linecap="butt" ${dashK(sh.style, K)}>${body}</g>`;
+  o += `<g fill="none" stroke="${drawColor(sh)}" stroke-width="${sw}" stroke-linecap="butt" ${dashK(sh.style, K)}>${body}</g>`;
   o += `<g class="hits" data-act="smove" data-id="${id}" fill="none" stroke="#000" stroke-opacity="0" stroke-width="${14 * K}">${body}</g>`;
   if (s) o += `<rect class="hnd" data-act="srs" data-id="${id}" x="${w / 2 - 5}" y="${(sh.kind === 'rect' ? h / 2 : 0) - 5}" width="10" height="10" fill="#fff" stroke="#3fa7ff" stroke-width="2"/>`;
   o += '</g>';
@@ -209,6 +213,7 @@ export function drawPoints(): void {
   if (!fc) { g.innerHTML = ''; return; }
   if (!S.vis.points) { g.innerHTML = drawLocal(); return; }
   const ord: Record<string, number> = { HA: 0, BP: 0, W: 1, OP: 1, LZ: 1, IP: 2, T: 3 };
+  syncRoutes(S.points, S.lines);
   g.innerHTML = drawLocal() + (SHP() || []).map(drawShape).join('') + LNS().map(drawLine).join('') + [...PTS()].sort((a, b) => ord[a.kind] - ord[b.kind]).map(drawPt).join('') + '<g id="odraft"></g>';
   drawDraft();
   drawElev();

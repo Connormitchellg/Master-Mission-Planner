@@ -9,10 +9,10 @@ in the scope, and every view reads and writes that same record:
 | Targets / TRPs | `scope.points` (kind `T`) | OAD, map, Data page (Targets and TRPs), TGT table, elevation / heat map |
 | Waypoints, IPs, OPs, LZs | `scope.points` (kinds `W`, `IP`, `OP`, `LZ`) | OAD, map, Data page (Waypoints, IPs, OPs, LZs), WPT table |
 | ACMs (HAs, BPs) | `scope.points` (kinds `HA`, `BP`; size `wk`/`hk` km, `fah`, `alt`, `eff`) | OAD, map, Data page (ACMs), WPT table |
-| Routes | `scope.lines` (kind `route`; `rtype`, `alt`, `spd`) | OAD, map, Data page (Routes) |
+| Routes | `scope.lines` (kind `route`; `wp` = waypoint ids in order, `pts` follows them; `rtype`, `alt`, `spd`). Built on the map only. | OAD (toggle), map, Data page (Routes) |
 | Phase lines, boundaries | `scope.lines` (kind `pl`) | OAD, map, Data page |
-| Drawn lines | `scope.lines` (kind `line` or missing) | OAD, map |
-| Squares, circles, crosses | `scope.shapes` (`kind`, center, `w`/`h` km, `rot` deg from grid up, `style`) | OAD, map |
+| Drawn lines | `scope.lines` (kind `line` or missing; `color`). Product-only: never exported to JMPS or ATAK (`data/drawing.ts`). | OAD, map |
+| Squares, circles, crosses | `scope.shapes` (`kind`, center, `w`/`h` km, `rot` deg from grid up, `style`, `color`). Product-only. | OAD, map |
 | Comm plan | `scope.comm` (rows: BTN, AGENCY, C/S, FREQ, COLOR) | OAD comm card, Data page |
 | Altitude stack | `scope.stack` (rows: ALT, WHO) | OAD, Data page |
 | TPL, OCA, BINGO | `scope.tpl`, `scope.data.oca`, `scope.data.bingo` | OAD blocks, Data page |
@@ -20,9 +20,14 @@ in the scope, and every view reads and writes that same record:
 | All other brief lists | `scope.rows[listId]` (rows of text keyed by column id, plus `id`) | Data page, products |
 | Local points | `doc.local` (one library shared by every master mission) | Map, OAD (toggle), Data page |
 
-`comm`, `stack`, `tpl` and `data` of a mission are `null` until made mission-specific; the working state
-then uses the master mission's. Everything else is the mission's own, copied from the master mission
-when the mission is created.
+The master mission only pre-fills: a new mission gets a copy of everything the master holds except its
+slides (`missionFrom` in `migrate.ts`), and the two are independent from then on. List rows, points and
+lines copied this way carry `fm` (shown as a Master badge on the Data page). mig8 gave missions saved
+with live `comm`/`stack`/`tpl`/`data` (`null`) their own copy.
+
+A route's line is rebuilt from its waypoints (`syncRoutes` in `data/routes.ts`) on every save and redraw,
+so moving a waypoint on the map, an OAD or the Data page moves the route. mig9 gave routes drawn before
+this their own waypoints.
 
 Points added on the Data page without a grid have no position (`lat`/`lon` not finite) and are not drawn
 until a grid is entered or they are placed. `PTS()` in `state.ts` returns placed points only.
@@ -45,14 +50,15 @@ Field ids by section (types: text, area = multi-line, time = HHMM, date = YYYY-M
 2. Enemy situation: `pid`, `coa`, `ccir`, `thconc`, `safe`, `sarneg`, `sarfreq`, `csarwords`. Lists
    `enemy` (size, act, grid, unit, time, equip), `threats` (sys, type, grid, rng km, cap, cm, lvl L/M/H).
 3. Friendly situation: `higher`, `intent`, `fires`, `marks`, `fmark`, `gonogo`, `roe`. Lists `phases`
-   (name, desc, trig, start, end), `assets` (cs, type, freq, loc, cap, ord, tos), `jtacs` (role, cs, net,
+   (name, desc, trig, start, end), `assets` (air assets: cat Tasked/Contingency, cs, num, type, role, status Notional/Actual, play, freq, ord,
+   tos = time windows `HHMM-HHMM LABEL` one per line, route, ha, altb, alert, loc, cap), `jtacs` (role, cs, net,
    color, grid), `idf` (cs, type, freq, grid, maxord, pdf, resp), `fscm` (name, type, agency, eff, desc),
-   `pl` (phase lines: name, grids), `efst` (task, purpose, method, effect).
+   `pl` (phase lines: name, grids), `efst` (name, task, purpose, method, effect, ord).
 4. Mission: `statement`, `tos0`, `tos1`, `tot`, `maxsup`, `weight`, `prec`, `bpt`, `endstate`. Lists
    `tasks` (task, type), `nogo` (item, crit), `minwx` (phase, ceil, vis).
 5. Prelaunch through ingress: `man`, `start`, `checkin`, `takeoff`, `ddt`, `bump`, `arm`, `form`,
    `light`, `fence`, `imc`, `hazards`, `wpncond`, `wpnchk`, `goggle`, `power`, `evasive`, `iimc`, `msa`,
-   `chatter`. Lists `routes` (name, rtype, alt, spd, grids), `points` (kind, num, name, grid, elev).
+   `chatter`. Lists `routes` (name, rtype, alt, spd, grids = waypoints `NUM NAME` one per line; a grid adds a waypoint), `points` (kind, num, name, grid, elev).
 6. Objective area and CAS: `terrain`, `oawx`, `oalight`, `tpl`, `oca`, `los`, `wez`, `dri`, `sensor`,
    `holding`, `pgm`, `unguided`, `illumplan`, `expend`, `suparms`, `casci`. Lists `targets` (num, name,
    grid, elev), `acms` (kind, num, name, grid, size, fah, alt, eff), `stack`, `nine` (tgt, ip, hdg, dist,

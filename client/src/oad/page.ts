@@ -33,7 +33,7 @@ export let ROT = 0;
 let rc = 1, rs = 0;
 
 export const EL: Record<string, string> = { comm: 'Comm card', stack: 'Altitude stack', tpl: 'TPL', wpt: 'Waypoint table', tgt: 'Target table', compass: 'Compass rose', data: 'Data block' };
-const EXTRA: Record<string, string> = { gridlines: 'Grid lines', airspace: 'Restricted areas', gridlabels: 'Edge grid labels', points: 'Overlays', local: 'Local points' };
+const EXTRA: Record<string, string> = { gridlines: 'Grid lines', airspace: 'Restricted areas', gridlabels: 'Edge grid labels', points: 'Overlays', routes: 'Routes', local: 'Local points' };
 /** Toggles that start off. */
 const OFF = ['airspace', 'local'];
 export const ALLT: Record<string, string> = Object.assign({}, EL, EXTRA);

@@ -11,7 +11,7 @@ export const DEF = {
 
 /** Keys stored per master mission / mission. */
 export const MK = ['comm', 'stack', 'tpl', 'data', 'points', 'lines', 'shapes', 'brief', 'rows', 'els', 'vis', 'pw', 'pt', 'cint', 'cidx', 'mvOver', 'mvVal', 'bscale', 'sscale', 'obase', 'tone', 'slides', 'slide', 'deck'];
-/** Info blocks a mission inherits from its master mission until made mission-specific. */
+/** Info blocks that earlier versions let a mission take live from its master mission (null = master's). */
 export const INH = ['comm', 'stack', 'tpl', 'data'];
 /** Map-view keys stored once for the whole document. */
 export const VK = ['center', 'zoom', 'snap', 'fgw', 'fgh', 'fcen', 'vbase', 'isrc', 'gkey', 'sua', 'map', 'ml'];

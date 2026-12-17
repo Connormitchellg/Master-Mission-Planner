@@ -15,6 +15,8 @@ export interface Frame { c: LatLon; scale: number; w: number; h: number; n?: 'tr
 
 export interface OverlayPoint {
   id: string;
+  /** Copied from the master mission when the mission was created. */
+  fm?: boolean;
   kind: PointKind;
   num: string;
   name: string;
@@ -42,6 +44,8 @@ export interface OverlayPoint {
 
 export interface OverlayLine {
   id: string;
+  /** Copied from the master mission when the mission was created. */
+  fm?: boolean;
   /** Missing on lines saved before kinds existed: a generic line. */
   kind?: LineKind;
   style: LineStyle;
@@ -52,13 +56,18 @@ export interface OverlayLine {
   box?: string;
   bx?: number;
   by?: number;
+  /** Free-draw lines (kind line): stroke color, hex without #. Black when missing. */
+  color?: string;
+  /** Routes: waypoint ids in order; pts follows these points. */
+  wp?: string[];
   /** Routes: type, altitude, airspeed. */
   rtype?: string;
   alt?: string;
   spd?: string;
 }
 
-/** Drawn shape: square/rectangle, circle or cross centered on a point. Sizes in km; rot degrees from grid up. */
+/** Drawn shape: square/rectangle, circle or cross centered on a point. Sizes in km; rot degrees from grid up.
+    Free-draw shapes and lines (kind line) are product-only: PowerPoint slides, never JMPS or ATAK exports. */
 export interface OverlayShape {
   id: string;
   kind: ShapeKind;
@@ -69,6 +78,8 @@ export interface OverlayShape {
   h: number;
   rot: number;
   style: LineStyle;
+  /** Stroke color, hex without #. Black when missing. */
+  color?: string;
 }
 
 /** Point in the shared local points library (all master missions). */
@@ -255,4 +266,8 @@ export interface PlannerDoc {
   local?: LocalPoint[];
   /** Local points seeded. */
   mig7?: number;
+  /** Missions own every info block (no live master values); master-copied items tagged. */
+  mig8?: number;
+  /** Routes built from waypoints. */
+  mig9?: number;
 }

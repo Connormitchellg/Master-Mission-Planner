@@ -1,7 +1,7 @@
 /* Start page, master missions, missions and the slide bar. */
 import { S, V, DB, STD, curM, loadScope, syncBack, save, slideNow, oadOf, curSlide } from '../state';
-import { DEF, MK, INH } from '../data/defaults';
-import { copyMission } from '../data/migrate';
+import { DEF, MK } from '../data/defaults';
+import { copyMission, missionFrom } from '../data/migrate';
 import type { Scope, Slide } from '../data/types';
 import { $, esc, flash, dc, uid, show } from '../lib/dom';
 import { mgrsStr } from '../lib/mgrs';
@@ -20,11 +20,10 @@ import { drawSlap, slapEditor, SLAP_DEF } from './slap';
 const SLIDE_TYPES: Record<string, string> = { elev: 'Elevation analysis', los: 'LOS comms', wez: 'Threat WEZ', slap: 'SLAP' };
 
 function newScope(base: Scope | null): Scope {
+  if (base) return missionFrom(base, uid());
   const M: any = { id: uid() };
-  for (const k of MK) M[k] = base ? (INH.includes(k) ? null : dc(base[k])) : dc(DEF[k]);
-  /* a new mission starts with a copy of the master's overlays; after that the two are independent */
-  M.points = base ? dc(base.points || []) : []; M.lines = base ? dc(base.lines || []) : [];
-  M.slides = []; M.slide = null;
+  for (const k of MK) M[k] = dc(DEF[k]);
+  M.points = []; M.lines = []; M.slides = []; M.slide = null;
   return M;
 }
 
@@ -147,15 +146,6 @@ export function initSlides(): void {
       ms.splice(ms.indexOf(M), 1);
       save(); renderStart();
     }
-  });
-  document.addEventListener('click', e => {
-    const a = (e.target as HTMLElement).closest('[data-bs]') as HTMLElement | null;
-    if (!a) return;
-    e.preventDefault();
-    const k = a.dataset.bs!;
-    if (a.dataset.to === 'own') { S[k] = dc(STD()[k]); curM()[k] = S[k]; } else { curM()[k] = null; S[k] = STD()[k]; }
-    save(); buildEditors(); renderAll(); renderMBar();
-    if ($('data').classList.contains('act')) renderData();
   });
   document.querySelectorAll<HTMLSelectElement>('#elevbase,.vsbase,#slapbase').forEach(x => {
     x.onchange = e => { const s = slideNow(); if (!s || s.type === 'oad') return; s.base = (e.target as HTMLSelectElement).value; save(); renderMBar(); applySlide(); };

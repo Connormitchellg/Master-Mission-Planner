@@ -4,6 +4,8 @@
 import type { DeckEntry, Scope, Slide, SlideType } from '../data/types';
 import type { Node, Para, Run, Cell, PageCapture } from '../export/ir';
 import { FIELDS, LISTS, getField, listItems, getCell, type ListDef } from '../data/brief';
+import { alertText, flowAssets, flowPages, ownFlight } from './flow';
+import { tosOf } from '../analysis/flow';
 
 export const PW = 1000, PH = 750;
 const PT = 1 / 0.72;
@@ -135,14 +137,17 @@ function tablePages(title: string, L: ListDef, cols: Col[], sc: Scope, opt: { si
 }
 
 /** Items as small two-column tables (label | value), 1, 2 or 4 to a page. */
-function cardPages(title: string, items: any[], per: number, head: (it: any, i: number) => string, rows: (it: any) => [string, string][], size = 11): Page[] {
+interface CardArea { x: number; w: number; stack: boolean; side?: Node[] }
+
+function cardPages(title: string, items: any[], per: number, head: (it: any, i: number) => string, rows: (it: any) => [string, string][], size = 11, area?: CardArea): Page[] {
   const pages: Page[] = [];
-  const cols = per >= 2 ? 2 : 1, rowsN = per >= 4 ? 2 : 1, gap = 24;
-  const cw = (XW - gap * (cols - 1)) / cols, ch = (YMAX - Y0 - gap * (rowsN - 1)) / rowsN;
+  const cols = area?.stack ? 1 : per >= 2 ? 2 : 1, rowsN = area?.stack ? per : per >= 4 ? 2 : 1, gap = area?.stack ? 12 : 24;
+  const ax = area ? area.x : X0, aw = area ? area.w : XW;
+  const cw = (aw - gap * (cols - 1)) / cols, ch = (YMAX - Y0 - gap * (rowsN - 1)) / rowsN;
   for (let p = 0; p < Math.max(1, Math.ceil(items.length / per)); p++) {
-    const nodes: Node[] = [...titleNodes(title)];
+    const nodes: Node[] = [...titleNodes(title), ...(area?.side || [])];
     items.slice(p * per, p * per + per).forEach((it, j) => {
-      const cx = X0 + (j % cols) * (cw + gap), cy = Y0 + Math.floor(j / cols) * (ch + gap), r = rows(it);
+      const cx = ax + (j % cols) * (cw + gap), cy = Y0 + Math.floor(j / cols) * (ch + gap), r = rows(it);
       const lw = cw * 0.3, vw = cw - lw, fs = per === 1 ? size + 3 : size;
       const hs = r.map(([a, b]) => Math.max(textLines(a, lw - 10, fs, true), textLines(b, vw - 10, fs)) * fs * PT * 1.2 + 10);
       const hh = fs * PT * 1.2 + 12, scale = Math.min(1, (ch - hh) / Math.max(1, hs.reduce((a, b) => a + b, 0)));
@@ -201,6 +206,32 @@ function product(type: SlideType, name: string): Template {
       return ss.map(s => { const cap = c.caps.get(s.id); return cap ? { nodes: cap.nodes } : placeholder(s.name, 'Not rendered'); });
     },
   };
+}
+
+/* ---------------- air assets ---------------- */
+
+/** "2 x F-35" from an air asset row. */
+const acft = (t: any): string => { const n = String(t.num || '').trim(), ty = String(t.type || '').trim().toUpperCase(); return n && ty ? `${n} x ${ty}` : n || ty; };
+
+/** Air assets with the briefing flight first. */
+function airRows(c: Ctx): any[] {
+  const as = rowsOf(c, 'assets'), own = ownFlight(c.sc.brief || {}, rowsOf(c, 'aircraft'), as);
+  return own ? [own, ...as] : as;
+}
+
+/** FR air column of the EFST slide: tasked air assets, two across. */
+function frAir(c: Ctx): Node[] {
+  const all = airRows(c), tasked = all.filter(a => a.cat !== 'Contingency'), list = tasked.length ? tasked : all;
+  if (!list.length) return [];
+  const cw = 165, gap = 10, rows = Math.ceil(list.length / 2), ch = Math.min(150, (YMAX - Y0) / rows);
+  return list.map((a, i) => {
+    const role = String(a.role || '').trim().toUpperCase();
+    const head = [String(a.cs || '').toUpperCase(), acft(a) + (role ? ` (${role})` : '')].filter(Boolean);
+    const paras: Para[] = head.map(t => para([run(t, 11, { bold: true, underline: true })], { align: 'center' }));
+    if (a.ord) paras.push(para([run(String(a.ord).toUpperCase(), 10)], { align: 'center', after: 0 }));
+    if (paras.length > head.length) paras[head.length - 1].after = 6;
+    return { k: 'box', x: X0 + (i % 2) * (cw + gap), y: Y0 + Math.floor(i / 2) * ch, w: cw, h: ch, rot: 0, name: head[0] || 'Asset', text: { paras, valign: 'top', inset: [0, 0, 0, 0], wrap: true } } as Node;
+  });
 }
 
 /* ---------------- library ---------------- */
@@ -275,7 +306,10 @@ export const TEMPLATES: Template[] = [
     pages: c => [
       ...tablePages('ASSETS AVAILABLE', LISTS.aircraft, [{ id: 'cs', label: 'C/S', w: 1.1 }, { id: 'type', label: 'TYPE', w: 1 }, { id: 'buno', label: 'BUNO', w: 0.9 }, { id: 'load', label: 'ORDNANCE', w: 2.6 }, { id: 'fuel', label: 'FUEL', w: 0.8 }, { id: 'laser', label: 'LASER', w: 0.8 }, { id: 'vdl', label: 'VDL', w: 0.8 }], c.sc,
         { after: blk(c, 'acstat', 'Aircraft status:') }),
-      ...(rowsOf(c, 'assets').length ? tablePages('SUPPORTING ASSETS', LISTS.assets, [{ id: 'cs', label: 'C/S', w: 1.1 }, { id: 'type', label: 'TYPE', w: 1 }, { id: 'freq', label: 'FREQ', w: 1 }, { id: 'loc', label: 'LOCATION', w: 1.4 }, { id: 'cap', label: 'CAPABILITIES', w: 1.8 }, { id: 'ord', label: 'ORDNANCE', w: 1.4 }, { id: 'tos', label: 'TOS', w: 0.9 }], c.sc) : []),
+      ...(rowsOf(c, 'assets').length ? tablePages('SUPPORTING ASSETS', LISTS.assets, [
+        { id: 'cs', label: 'C/S', w: 1.1 }, { id: 'type', label: 'AIRCRAFT', w: 1.1, get: t => acft(t) }, { id: 'role', label: 'ROLE', w: 0.9 }, { id: 'ord', label: 'ORDNANCE', w: 1.8 },
+        { id: 'tos', label: 'TOS', w: 1.2 }, { id: 'play', label: 'PLAYTIME', w: 0.8 }, { id: 'freq', label: 'FREQ', w: 0.8 }, { id: 'alert', label: 'ALERT', w: 1.1, get: t => alertText(t) },
+      ], c.sc) : []),
     ],
   },
   {
@@ -303,9 +337,14 @@ export const TEMPLATES: Template[] = [
   },
   {
     id: 'efst', name: 'FR air / EFSTs', group: 'Friendly', variants: PER,
-    pages: (c, e) => cardPages('FR AIR / EFSTs', rowsOf(c, 'efst'), perOf(e, 4), (_, i) => `EFST ${i + 1}`, t => [
-      ['TASK', cellOf('efst', t, 'task')], ['PURPOSE', cellOf('efst', t, 'purpose')], ['METHOD', cellOf('efst', t, 'method')], ['EFFECTS', cellOf('efst', t, 'effect')],
-    ]),
+    pages(c, e) {
+      const air = frAir(c), per = perOf(e, 4);
+      const head = (t: any, i: number) => `EFST ${i + 1}` + (cellOf('efst', t, 'name') ? ' – ' + cellOf('efst', t, 'name').toUpperCase() : '');
+      const rows = (t: any): [string, string][] => [
+        ['TASK', cellOf('efst', t, 'task')], ['PURPOSE', cellOf('efst', t, 'purpose')], ['METHOD', cellOf('efst', t, 'method')], ['EFFECTS', cellOf('efst', t, 'effect')], ['ORD REQ', cellOf('efst', t, 'ord')],
+      ];
+      return cardPages('FR AIR / EFSTs', rowsOf(c, 'efst'), per, head, rows, per >= 4 && air.length ? 8 : per >= 2 ? 10 : 11, air.length ? { x: 400, w: 550, stack: true, side: air } : undefined);
+    },
   },
   {
     id: 'players', name: 'JTACs and key players', group: 'Friendly',
@@ -320,7 +359,14 @@ export const TEMPLATES: Template[] = [
     id: 'fscm', name: 'FSCMs', group: 'Friendly',
     pages: c => tablePages('FSCMs', LISTS.fscm, [{ id: 'name', label: 'NAME', w: 1.4 }, { id: 'type', label: 'TYPE', w: 1 }, { id: 'agency', label: 'AGENCY', w: 1.2 }, { id: 'eff', label: 'EFFECTIVE', w: 1.2 }, { id: 'desc', label: 'DESCRIPTION', w: 3 }], c.sc),
   },
-  titled('airflow', 'Air flow', 'Execution', c => [blk(c, 'bump', 'Bump plan, delays, straggle:')]),
+  {
+    id: 'airflow', name: 'Air flow', group: 'Execution',
+    pages(c) {
+      const tos = tosOf(F(c, 'tos0'), F(c, 'tos1')), d = F(c, 'date');
+      const title = 'AIR FLOWS' + (d ? ' – ' + fmtDate(d) : '');
+      return flowPages(titleNodes(title), flowAssets(airRows(c), tos ? tos[0] : null), tos).map(nodes => ({ nodes }));
+    },
+  },
   titled('cala', 'CALA and arming / dearming', 'Execution', c => [blk(c, 'arm', 'Arming / de-arming:'), blk(c, 'farp', 'FARP / ADGR:')]),
   {
     id: 'routes', name: 'Routes', group: 'Execution',
