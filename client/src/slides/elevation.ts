@@ -3,7 +3,7 @@ import { S, V, PTS, save, curSlide } from '../state';
 import { $, esc, flash, tw, uid } from '../lib/dom';
 import { D2R, R2D, gridOf, parseLocNear, type LatLon } from '../lib/mgrs';
 import { brg, distNM, M2FT, pad3 } from '../lib/geo';
-import { demLoadLine, demAt } from '../terrain/dem';
+import { demLoadLine, demLoadLineQuick, demAt, type TileSet } from '../terrain/dem';
 import { lowestLos, shotNumbers, type LosAnalysis, type ShotNumbers } from '../analysis/los';
 import type { FiringPoint, OverlayPoint } from '../data/types';
 import { P, LL, PW, PH, fc, mpx, magOf, pagePt } from '../oad/page';
@@ -25,8 +25,17 @@ const tgtOf = (fp: FiringPoint): OverlayPoint | null => fp.tgt ? PTS().find(q =>
 
 /** Profile from the firing point to the TRP every 10 m; each sample = highest terrain within 50 m. */
 export async function analyze(a: LatLon, b: LatLon): Promise<LosAnalysis> {
+  return analyzeTiles(a, b, await demLoadLine(a, b, 120));
+}
+
+/** First answer from quick tiles (10 m DEM where US lidar is not cached yet); final = same as analyze(). */
+export async function analyzeQuick(a: LatLon, b: LatLon): Promise<{ x: LosAnalysis; final: boolean }> {
+  const q = await demLoadLineQuick(a, b, 120);
+  return { x: analyzeTiles(a, b, q.T), final: q.final };
+}
+
+function analyzeTiles(a: LatLon, b: LatLon, T: TileSet): LosAnalysis {
   const D = distNM(a, b) * 1852, cl = Math.cos(a[0] * D2R);
-  const T = await demLoadLine(a, b, 120);
   const R = 50, off: number[][] = [];
   for (let dx = -R; dx <= R; dx += 10) for (let dy = -R; dy <= R; dy += 10) if (dx * dx + dy * dy <= R * R) off.push([dy / 111320, dx / (111320 * cl)]);
   const N = Math.max(2, Math.ceil(D / 10)), prof: [number, number][] = [];
@@ -42,8 +51,10 @@ export async function analyze(a: LatLon, b: LatLon): Promise<LosAnalysis> {
   return { D, prof, g0, tz, need, crit };
 }
 
-type FpResult = { none?: boolean; busy?: boolean; err?: string; t?: OverlayPoint; x?: LosAnalysis; mhdg?: string } & Partial<ShotNumbers>;
-const RES = new Map<string, { key: string; busy: boolean; a?: LosAnalysis; err?: string }>();
+type FpResult = { none?: boolean; busy?: boolean; prelim?: boolean; err?: string; t?: OverlayPoint; x?: LosAnalysis; mhdg?: string } & Partial<ShotNumbers>;
+/** busy until the final answer; a = first answer meanwhile (prelim), then the final one. */
+type Res = { key: string; busy: boolean; prelim?: boolean; a?: LosAnalysis; err?: string };
+const RES = new Map<string, Res>();
 
 export function fpResult(fp: FiringPoint): FpResult {
   const t = tgtOf(fp);
@@ -51,18 +62,24 @@ export function fpResult(fp: FiringPoint): FpResult {
   const key = [fp.lat.toFixed(6), fp.lon.toFixed(6), t.lat.toFixed(6), t.lon.toFixed(6)].join();
   let r = RES.get(fp.id);
   if (!r || r.key !== key) {
-    const rr = { key, busy: true } as { key: string; busy: boolean; a?: LosAnalysis; err?: string };
+    const rr: Res = { key, busy: true };
     r = rr;
     RES.set(fp.id, rr);
-    analyze([fp.lat, fp.lon], [t.lat, t.lon])
-      .then(x => { if (RES.get(fp.id) === rr) { rr.busy = false; rr.a = x; drawElev(); if (curSlide().type === 'elev') fpEditor(); } })
-      .catch(e => { if (RES.get(fp.id) === rr) { rr.busy = false; rr.err = e.message; drawElev(); fpEditor(); } });
+    const show = () => { drawElev(); if (curSlide().type === 'elev') fpEditor(); };
+    const a: LatLon = [fp.lat, fp.lon], b: LatLon = [t.lat, t.lon];
+    /* the quick pass answers in a second or two; the full pass replaces it when the lidar arrives */
+    analyzeQuick(a, b)
+      .then(q => { if (RES.get(fp.id) === rr && rr.busy) { rr.a = q.x; rr.prelim = !q.final; if (q.final) rr.busy = false; show(); } })
+      .catch(() => { /* the full pass reports errors */ });
+    analyze(a, b)
+      .then(x => { if (RES.get(fp.id) === rr) { const was = rr.busy; rr.busy = false; rr.prelim = false; rr.a = x; rr.err = undefined; if (was) show(); } })
+      .catch(e => { if (RES.get(fp.id) === rr) { rr.busy = false; if (rr.a) rr.prelim = false; else rr.err = e.message; show(); } });
   }
-  if (r.busy) return { busy: true, t };
+  if (r.busy && !r.a) return { busy: true, t };
   if (r.err) return { err: r.err, t };
   const x = r.a!;
   const n = shotNumbers(x, { minAgl: +fp.minagl || 0, altOverride: +fp.alt, targetElev: typeof t.elev === 'number' ? t.elev : null });
-  return { t, x, mhdg: pad3(magOf(brg([fp.lat, fp.lon], [t.lat, t.lon]))), ...n };
+  return { t, x, prelim: r.prelim, mhdg: pad3(magOf(brg([fp.lat, fp.lon], [t.lat, t.lon]))), ...n };
 }
 
 function boxLines(r: FpResult): string[] {
@@ -152,7 +169,7 @@ export function drawElev(): void {
   if (JSON.stringify(ER) !== prevER) relabel();
 }
 
-const resText = (r: FpResult) => r.x ? `Lowest LOS altitude: ${r.losMin}’ MSL\n${boxLines(r).join('\n')}` : (r.busy ? 'Computing…' : r.err || '');
+const resText = (r: FpResult) => r.x ? `Lowest LOS altitude: ${r.losMin}’ MSL\n${boxLines(r).join('\n')}${r.prelim ? '\nRefining…' : ''}` : (r.busy ? 'Computing…' : r.err || '');
 
 export function fpEditor(): void {
   const fps = fpsOf();

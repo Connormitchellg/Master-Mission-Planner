@@ -51,6 +51,8 @@ const inPage = () => (local ??= import('../../../shared/terrain').then(m => new 
 
 export type DemTile = Float32Array | null;
 const cache = new Map<string, Promise<DemTile>>();
+/** Keys of cache entries that resolved to a tile. */
+const done = new Set<string>();
 /** Sources used per tile, e.g. "3dep" or "gsi,glo30". */
 export const demSources = new Map<string, string>();
 
@@ -82,10 +84,28 @@ export function demTileZ(z: number, x: number, y: number): Promise<DemTile> {
     demSources.set(k, 'terrarium');
     return a;
   })().catch(() => null);
-  p.then(a => { if (!a) cache.delete(k); });
-  if (cache.size > 3000) cache.delete(cache.keys().next().value!);
+  p.then(a => { if (!a) cache.delete(k); else done.add(k); });
+  if (cache.size > 3000) { const o = cache.keys().next().value!; cache.delete(o); done.delete(o); }
   cache.set(k, p);
   return p;
+}
+
+/** A tile for a first answer: without US lidar unless it is cached. final = same as demTileZ. */
+export async function demQuickTile(z: number, x: number, y: number): Promise<{ a: DemTile; final: boolean }> {
+  z = Math.min(MAX_DEM_Z, z);
+  const k = z + '/' + x + '/' + y;
+  if (__STANDALONE__ || !service || done.has(k)) return { a: await demTileZ(z, x, y), final: true };
+  try {
+    const r = await fetch(`/api/terrain/${k}?quick=1`);
+    if (!r.ok) return { a: null, final: false };
+    const a = new Float32Array(await r.arrayBuffer());
+    if (a.length !== 65536) return { a: null, final: false };
+    const final = r.headers.get('X-Terrain-Final') !== '0';
+    if (final && !cache.has(k)) { cache.set(k, Promise.resolve(a)); done.add(k); demSources.set(k, r.headers.get('X-Terrain-Source') || ''); }
+    return { a, final };
+  } catch {
+    return { a: null, final: false };
+  }
 }
 
 /** Zoom 16 (~2 m pixels at mid latitudes) for point analysis. */
@@ -105,8 +125,8 @@ export async function demLoad(la0: number, lo0: number, la1: number, lo1: number
   return T;
 }
 
-/** Tiles along the line a-b, widened by m meters either side. */
-export async function demLoadLine(a: [number, number], b: [number, number], m: number): Promise<TileSet> {
+/** Tile keys along the line a-b, widened by m meters either side. */
+function lineKeys(a: [number, number], b: [number, number], m: number): string[] {
   const [xa, ya] = tXY(a[0], a[1]), [xb, yb] = tXY(b[0], b[1]);
   const mt = m / (40075016.7 * Math.cos(a[0] * Math.PI / 180) / 2 ** DEMZ), keys = new Set<string>();
   const L = Math.hypot(xb - xa, yb - ya), N = Math.max(1, Math.ceil(L * 8));
@@ -114,9 +134,22 @@ export async function demLoadLine(a: [number, number], b: [number, number], m: n
     const x = xa + (xb - xa) * i / N, y = ya + (yb - ya) * i / N;
     for (let X = Math.floor(x - mt); X <= Math.floor(x + mt); X++) for (let Y = Math.floor(y - mt); Y <= Math.floor(y + mt); Y++) keys.add(X + '/' + Y);
   }
+  return [...keys];
+}
+
+/** Tiles along the line a-b, widened by m meters either side. */
+export async function demLoadLine(a: [number, number], b: [number, number], m: number): Promise<TileSet> {
   const T: TileSet = {};
-  await Promise.all([...keys].map(k => { const [x, y] = k.split('/').map(Number); return demTileZ(DEMZ, x, y).then(t => { T[k] = t; }); }));
+  await Promise.all(lineKeys(a, b, m).map(k => { const [x, y] = k.split('/').map(Number); return demTileZ(DEMZ, x, y).then(t => { T[k] = t; }); }));
   return T;
+}
+
+/** demLoadLine from quick tiles; final when every tile is the final one. */
+export async function demLoadLineQuick(a: [number, number], b: [number, number], m: number): Promise<{ T: TileSet; final: boolean }> {
+  const T: TileSet = {};
+  let final = true;
+  await Promise.all(lineKeys(a, b, m).map(k => { const [x, y] = k.split('/').map(Number); return demQuickTile(DEMZ, x, y).then(t => { T[k] = t.a; if (!t.final) final = false; }); }));
+  return { T, final };
 }
 
 /** Bilinear terrain (m) at a point from a zoom-16 tile set; NaN where tiles are missing. */
