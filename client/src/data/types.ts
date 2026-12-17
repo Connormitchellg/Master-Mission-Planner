@@ -108,6 +108,8 @@ export interface CoveragePoint {
   sys?: string;
   /** Threat range, km. */
   rng?: number | string | null;
+  /** Data page row (threats or JTACs) this point is. */
+  ref?: string;
 }
 
 /** HA heat map on an OAD slide. Weights in the order comms, threat, sensor, terrain (0-10). */

@@ -15,7 +15,6 @@ import { buildEditors } from './editors';
 import { drawPoints } from './overlays';
 import { renderTables } from './tables';
 import { renderMBar, applySlide } from '../slides/slides';
-import { map, jumpTo, drawViewerGrid, showViewer } from '../map/viewer';
 
 export let omap: L.Map;
 /** Page size in page pixels (100 per inch). */
@@ -144,7 +143,7 @@ function sizeMap(rot: number): void {
 }
 
 export function fit(): void {
-  const st = $('stage'), aw = st.clientWidth - 32, ah = st.clientHeight - 40 - ($('oreadout').offsetHeight + 10) - ($('slidebar').offsetHeight + 10);
+  const st = $('stage'), aw = st.clientWidth - 32, ah = st.clientHeight - 40 - ($('oreadout').offsetHeight + 10);
   PS = Math.max(.2, Math.min(aw / PW, ah / PH));
   $('page').style.transform = `scale(${PS})`;
   $('pagewrap').style.width = PW * PS + 'px';
@@ -186,10 +185,6 @@ export function initPage(): void {
   for (const k in ALLT) if (S.vis[k] === undefined) S.vis[k] = !OFF.includes(k);
   $('toggles').innerHTML = Object.keys(ALLT).map(k => `<label class="tg"><input type="checkbox" data-k="${k}" ${S.vis[k] ? 'checked' : ''}><span>${ALLT[k]}</span></label>`).join('');
   $('toggles').onchange = e => { const t = e.target as HTMLInputElement; S.vis[t.dataset.k!] = t.checked; save(); applyVis(); };
-  $('back').onclick = () => {
-    showViewer();
-    setTimeout(() => { if (S.frame) jumpTo(S.frame.c, map.getZoom()); drawViewerGrid(); }, 0);
-  };
   $('obase').onchange = e => setOBase((e.target as HTMLSelectElement).value);
   $('north').onchange = e => {
     if ((e.target as HTMLSelectElement).value === 'true') S.frame.n = 'true'; else delete S.frame.n;

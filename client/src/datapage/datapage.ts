@@ -11,8 +11,6 @@ import {
 import { fetchElev } from '../oad/overlayEditor';
 import { exportDocx, docxXml, parseDocx, applyDocx } from '../io/docx';
 
-let back = 'viewer';
-let onBack: (() => void) | null = null;
 
 /** Reference point for short grids: the open OAD, else the newest OAD, else the map center. */
 export function nearPoint(): [number, number] | null {
@@ -24,6 +22,15 @@ export function nearPoint(): [number, number] | null {
 const LOCAL_ID = 'local';
 const LOCAL_TYPES: LocalPoint['type'][] = ['Airfield', 'Military airfield', 'LZ', 'FARP', 'Other'];
 
+/* comm card, stack, TPL and data block come from the master mission until made mission-specific */
+const INH_KEYS = ['comm', 'stack', 'tpl', 'data'];
+function inhHtml(k: string): string {
+  if (isStd()) return '';
+  return curM()[k] != null
+    ? `<span class="inh">Mission <a href="#" data-bs="${k}" data-to="std">Use master</a></span>`
+    : `<span class="inh">Master <a href="#" data-bs="${k}" data-to="own">Make mission-specific</a></span>`;
+}
+
 function fieldHtml(f: FieldDef): string {
   const v = getField(S as any, f), a = `data-f="${f.id}"`;
   let inp: string;
@@ -31,7 +38,8 @@ function fieldHtml(f: FieldDef): string {
   else if (f.type === 'enum') inp = `<select ${a}><option value=""></option>${f.opts!.map(o => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
   else if (f.type === 'date') inp = `<input type="date" ${a} value="${esc(v)}">`;
   else inp = `<input ${a} value="${esc(v)}"${f.type === 'time' ? ' placeholder="HHMM" class="tm"' : ''}>`;
-  return `<div class="df${f.type === 'area' ? ' wide' : ''}"><label>${esc(f.label)}</label>${inp}</div>`;
+  const ik = f.path && INH_KEYS.includes(f.path[0]) ? f.path[0] : '';
+  return `<div class="df${f.type === 'area' ? ' wide' : ''}"><label>${esc(f.label)}${ik ? inhHtml(ik) : ''}</label>${inp}</div>`;
 }
 
 function cellHtml(L: ListDef, it: Item, c: ColDef, id: string): string {
@@ -47,7 +55,7 @@ function cellHtml(L: ListDef, it: Item, c: ColDef, id: string): string {
 
 function listHtml(L: ListDef): string {
   const its = listItems(S as any, L);
-  return `<div class="dl" data-list="${L.id}"><div class="dlh"><b>${esc(L.label)}</b><span class="ct">${its.length || ''}</span></div>
+  return `<div class="dl" data-list="${L.id}"><div class="dlh"><b>${esc(L.label)}</b><span class="ct">${its.length || ''}</span>${L.src.k === 'grid' ? inhHtml(L.src.key) : ''}</div>
     <table class="dt"><thead><tr>${L.cols.map(c => `<th>${esc(c.label)}</th>`).join('')}<th></th></tr></thead><tbody>
     ${its.map(it => { const id = itemId(S as any, L, it); return `<tr data-row="${esc(id)}">${L.cols.map(c => `<td class="c-${c.type}">${cellHtml(L, it, c, id)}</td>`).join('')}<td class="x"><button data-rdel="${L.id}" data-i="${esc(id)}" title="Remove">&times;</button></td></tr>`; }).join('')}
     </tbody></table><button class="dadd" data-radd="${L.id}">+ Add ${esc(L.item)}</button></div>`;
@@ -76,10 +84,16 @@ function localHtml(): string {
 }
 
 export function renderData(): void {
-  $('dscope').innerHTML = isStd() ? `${esc(STD().name)} <i>master</i>` : `${esc(STD().name)} <span>›</span> ${esc(curM().name)}`;
-  $('dnav').innerHTML = BRIEF.map(s => `<a href="#" data-go="${s.id}">${esc(s.title)}</a>`).join('') + `<a href="#" data-go="${LOCAL_ID}" class="sep">Local points</a>`;
+  if (document.body.classList.contains('lib')) {
+    $('dtitle').textContent = 'Local points';
+    $('dnav').innerHTML = '';
+    $('dmain').innerHTML = localHtml();
+    return;
+  }
+  $('dtitle').textContent = 'Mission data';
+  $('dnav').innerHTML = BRIEF.map(s => `<a href="#" data-go="${s.id}">${esc(s.title)}</a>`).join('');
   const st = $('dmain').scrollTop;
-  $('dmain').innerHTML = BRIEF.map(sectionHtml).join('') + localHtml();
+  $('dmain').innerHTML = BRIEF.map(sectionHtml).join('');
   $('dmain').scrollTop = st;
 }
 
@@ -90,10 +104,14 @@ function renderList(id: string): void {
 
 const findItem = (L: ListDef, id: string): Item | undefined => listItems(S as any, L).find(it => itemId(S as any, L, it) === id);
 
-/** Opens the Data page; Back returns to the view it was opened from. */
-export function openData(from: string, after?: () => void): void {
-  back = from;
-  onBack = after || null;
+/** Opens the Data page. */
+export function openData(): void {
+  renderData();
+  show('data');
+}
+
+/** Opens the local points library: one list for all master missions. */
+export function openLibrary(): void {
   renderData();
   show('data');
 }
@@ -152,7 +170,6 @@ export function initData(): void {
   $('dwimp').onclick = () => $('dwfile').click();
   $('dwfile').onchange = () => { const f = $<HTMLInputElement>('dwfile').files?.[0]; $('dwfile').value = ''; if (f) void importWord(f); };
   document.addEventListener('mmp:elev', e => elevCell((e as CustomEvent<string>).detail));
-  $('dback').onclick = () => { save(); show(back); if (onBack) onBack(); };
   $('dnav').addEventListener('click', e => {
     const a = (e.target as HTMLElement).closest('[data-go]') as HTMLElement | null;
     if (!a) return;

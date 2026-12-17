@@ -32,6 +32,7 @@ export const pathD = (pts: number[][]): string => 'M' + pts.map(p => p[0].toFixe
 export function show(v: string): void {
   document.querySelectorAll('.view').forEach(x => x.classList.remove('act'));
   $(v).classList.add('act');
+  document.dispatchEvent(new CustomEvent('mmp:view', { detail: v }));
 }
 
 const busyKeys = new Set<string>();

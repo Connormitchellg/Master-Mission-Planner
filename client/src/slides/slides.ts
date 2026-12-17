@@ -1,5 +1,5 @@
 /* Start page, master missions, missions and the slide bar. */
-import { S, V, DB, STD, curM, isStd, loadScope, syncBack, save, slideNow, oadOf, syncFrame, curSlide } from '../state';
+import { S, V, DB, STD, curM, loadScope, syncBack, save, slideNow, oadOf, curSlide } from '../state';
 import { DEF, MK, INH } from '../data/defaults';
 import { copyMission } from '../data/migrate';
 import type { Scope, Slide } from '../data/types';
@@ -9,9 +9,11 @@ import { scaleText } from '../lib/geo';
 import { map, jumpTo, drawViewerGrid, showViewer } from '../map/viewer';
 import { openOAD, applyVis, refreshToggles, renderAll } from '../oad/page';
 import { buildEditors } from '../oad/editors';
+import { renderCrumb } from '../nav';
+import { renderData } from '../datapage/datapage';
 import { drawElev, fpEditor } from './elevation';
-import { hmEditor, drawHM } from '../oad/hamap';
-import { vsEditor, VS_BANDS } from './coverage';
+import { hmEditor, drawHM, pullHm } from '../oad/hamap';
+import { vsEditor, VS_BANDS, pullVps } from './coverage';
 import { drawSlap, slapEditor, SLAP_DEF } from './slap';
 
 const SLIDE_TYPES: Record<string, string> = { elev: 'Elevation analysis', los: 'LOS comms', wez: 'Threat WEZ', slap: 'SLAP' };
@@ -53,30 +55,22 @@ export function renderStart(): void {
 export function goHome(): void { syncBack(); save(); renderStart(); show('start'); }
 
 export function renderMBar(): void {
-  const scope = isStd() ? `${esc(STD().name)} <i>master</i>` : `${esc(STD().name)} <span>›</span> ${esc(curM().name)}`;
-  $('scopename').innerHTML = scope;
-  $('vscope').innerHTML = scope;
-  $<HTMLButtonElement>('vmopen').disabled = !(S.slides || []).some((x: Slide) => x.type === 'oad');
-  $('mnote').textContent = '';
+  renderCrumb();
   const sl: Slide[] = S.slides || [];
-  $('stabs').innerHTML = sl.map((s, i) => `<button class="tab${s.id === S.slide ? ' on' : ''}" data-sid="${s.id}"><b>${i + 1}</b> ${esc(s.name)}${s.type !== 'oad' ? ` <small>on ${esc((oadOf(s) || { name: '?' }).name)}</small>` : ''} <i data-sdel="${s.id}" title="Delete slide">&times;</i></button>`).join('');
-  blockScopeNotes();
-}
-
-function blockScopeNotes(): void {
-  for (const k of ['comm', 'stack', 'tpl', 'data']) {
-    const n = document.getElementById('bs-' + k);
-    if (!n) continue;
-    if (isStd()) { n.innerHTML = ''; continue; }
-    const own = curM()[k] != null;
-    n.innerHTML = own ? `<a href="#" data-bs="${k}" data-to="std">Use master mission's</a>` : `<a href="#" data-bs="${k}" data-to="own">Make mission-specific</a>`;
-  }
+  const item = (s: Slide) => `<button class="tab${s.id === S.slide ? ' on' : ''}" data-sid="${s.id}"><span>${esc(s.name)}${s.type !== 'oad' ? `<small>${esc((oadOf(s) || { name: '' }).name)}</small>` : ''}</span><i data-sdel="${s.id}" title="Delete">&times;</i></button>`;
+  const grp = (t: string, xs: Slide[]) => xs.length ? `<div class="pg">${t}</div>${xs.map(item).join('')}` : '';
+  $('stabs').innerHTML = grp('OADs', sl.filter(s => s.type === 'oad')) + grp('Analysis', sl.filter(s => s.type !== 'oad'));
+  const cur = slideNow();
+  $('sidettl').textContent = cur ? cur.name : '';
 }
 
 export function applySlide(): void {
   const b = oadOf(slideNow());
   if (b && b.frame !== S.frame) { S.frame = b.frame; openOAD(); return; } /* openOAD comes back here */
-  const t = curSlide().type;
+  const t = curSlide().type, cs = slideNow();
+  if (cs && (t === 'los' || t === 'wez')) pullVps(cs);
+  if (cs && t === 'oad') pullHm(cs);
+  $('sidettl').textContent = cs ? cs.name : '';
   if (V.NOTAB !== (t !== 'oad')) { V.NOTAB = t !== 'oad'; applyVis(); }
   if (t !== 'oad') {
     const sb = $<HTMLSelectElement>(t + 'base');
@@ -152,19 +146,14 @@ export function initSlides(): void {
       save(); renderStart();
     }
   });
-  for (const id of ['home', 'vhome']) $(id).onclick = goHome;
-  $('vmopen').onclick = () => {
-    if (!slideNow() && S.slides.length) S.slide = S.slides[S.slides.length - 1].id;
-    syncFrame();
-    if (S.frame) { show('oad'); openOAD(); }
-  };
   document.addEventListener('click', e => {
     const a = (e.target as HTMLElement).closest('[data-bs]') as HTMLElement | null;
     if (!a) return;
     e.preventDefault();
     const k = a.dataset.bs!;
     if (a.dataset.to === 'own') { S[k] = dc(STD()[k]); curM()[k] = S[k]; } else { curM()[k] = null; S[k] = STD()[k]; }
-    save(); buildEditors(); renderAll(); blockScopeNotes(); renderMBar();
+    save(); buildEditors(); renderAll(); renderMBar();
+    if ($('data').classList.contains('act')) renderData();
   });
   document.querySelectorAll<HTMLSelectElement>('#elevbase,.vsbase,#slapbase').forEach(x => {
     x.onchange = e => { const s = slideNow(); if (!s || s.type === 'oad') return; s.base = (e.target as HTMLSelectElement).value; save(); renderMBar(); applySlide(); };

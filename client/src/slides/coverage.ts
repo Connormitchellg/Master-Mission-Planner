@@ -1,13 +1,14 @@
 /* LOS comms and Threat WEZ slides: terrain-masked coverage by altitude band. */
 import { contours } from 'd3-contour';
-import { V, save, curSlide } from '../state';
+import { S, V, save, curSlide } from '../state';
+import { push, pull, placedRows, rowLabel, fromRow, type LinkList } from '../data/links';
 import { $, esc, flash, tw, uid } from '../lib/dom';
 import { gridOf, parseLocNear } from '../lib/mgrs';
 import { FT } from '../lib/geo';
 import { terrainGrid } from '../oad/tgrid';
 import { viewshed, smoothMask, type ViewshedObserver } from '../analysis/viewshed';
 import { THREATS, thRange } from '../analysis/threats';
-import type { Band, CoveragePoint, Slide } from '../data/types';
+import type { Band, CoveragePoint, Scope, Slide } from '../data/types';
 import { P, LL, PW, PH, ROT, fc, mpx, pagePt } from '../oad/page';
 import { SK } from '../oad/overlays';
 import { BK, relabel, type Rect } from '../oad/blocks';
@@ -152,8 +153,34 @@ export function addVP(k: 'LP' | 'TH', lat: number, lon: number): void {
   if (!sl) return;
   const v: CoveragePoint = k === 'TH' ? { id: uid(), lat, lon, sys: '', name: 'THREAT', rng: '', ht: 10 } : { id: uid(), lat, lon, name: 'JTAC', ht: 6 };
   sl.vp!.push(v);
+  linkVps(sl);
   V.sel = v.id;
   save(); drawVS(); vsEditor();
+}
+
+const listOf = (sl: Slide): LinkList => sl.type === 'wez' ? 'threats' : 'jtacs';
+/** Writes the slide's points to their Data rows. */
+const linkVps = (sl: Slide) => push(S as unknown as Scope, listOf(sl), sl.vp!, uid);
+/** Reads the slide's points from their Data rows. */
+export function pullVps(sl: Slide): void {
+  if (!sl.vp) return;
+  sl.vp = pull(S as unknown as Scope, listOf(sl), sl.vp);
+  if (sl.vp.some(v => !v.ref)) { linkVps(sl); save(); }
+}
+
+/** Select of Data rows not yet on a product. */
+export function fromDataHtml(lists: LinkList[], used: CoveragePoint[]): string {
+  const sc = S as unknown as Scope, on = new Set(used.map(v => v.ref));
+  const grp = (L: LinkList) => placedRows(sc, L).filter(r => !on.has(r.id)).map(r => `<option value="${L}:${esc(r.id)}">${esc(rowLabel(r, L))}</option>`).join('');
+  const opts = lists.map(L => { const o = grp(L); return o && lists.length > 1 ? `<optgroup label="${L === 'threats' ? 'Threats' : 'JTACs'}">${o}</optgroup>` : o; }).join('');
+  return opts ? `<div class="r fromdata"><select data-from="1" style="flex:1"><option value="">Add from Data</option>${opts}</select></div>` : '';
+}
+
+/** The product point for a picked Data row. */
+export function fromDataPick(val: string): { L: LinkList; v: CoveragePoint } | null {
+  const [L, id] = val.split(':') as [LinkList, string], r = placedRows(S as unknown as Scope, L).find(x => x.id === id);
+  const v = r ? fromRow(S as unknown as Scope, L, r, uid()) : null;
+  return v ? { L, v } : null;
 }
 
 export function vsEditor(): void {
@@ -161,7 +188,7 @@ export function vsEditor(): void {
   if (!sl) return;
   const t = sl.type, box = $('ed-vp-' + t);
   const thOpts = (v: CoveragePoint) => `<option value="">Custom</option>` + (['SAM', 'ADA'] as const).map(g => `<optgroup label="${g}">${THREATS[g].map(([n]) => `<option${v.sys === n ? ' selected' : ''}>${esc(n)}</option>`).join('')}</optgroup>`).join('');
-  box.innerHTML = sl.vp!.map(v => `<div class="card${V.sel === v.id ? ' sel' : ''}" data-vid="${v.id}">
+  box.innerHTML = fromDataHtml([listOf(sl)], sl.vp!) + sl.vp!.map(v => `<div class="card${V.sel === v.id ? ' sel' : ''}" data-vid="${v.id}">
     <div class="r"><span class="k">${t === 'wez' ? 'TH' : 'CP'}</span><input data-v="name" value="${esc(v.name || '')}" style="flex:1"><button class="x" data-vdel="${v.id}" title="Delete">&times;</button></div>
     ${t === 'wez' ? `<div class="r"><span class="lb">System</span><select data-v="sys" style="flex:1">${thOpts(v)}</select></div>` : ''}
     <div class="r"><span class="lb">Grid</span><input class="mono" data-v="grid" value="${gridOf(v.lat, v.lon)}" style="flex:1"></div>
@@ -178,7 +205,8 @@ const vpOf = (el: HTMLElement): CoveragePoint | null => {
 export function initCoverage(): void {
   (['los', 'wez'] as const).forEach(t => {
     $('ed-vp-' + t).addEventListener('change', e => {
-      const el = e.target as HTMLInputElement, v = vpOf(el);
+      const el = e.target as HTMLInputElement, v = vpOf(el), sl = vsSlide();
+      if (el.dataset.from && sl) { const p = fromDataPick(el.value); if (p) { sl.vp!.push(p.v); V.sel = p.v.id; } save(); drawVS(); vsEditor(); return; }
       if (!v) return;
       const k = el.dataset.v, x = el.value.trim();
       if (k === 'grid') {
@@ -189,6 +217,7 @@ export function initCoverage(): void {
       else if (k === 'rng') { const n = parseFloat(x); v.rng = isNaN(n) ? '' : n; }
       else if (k === 'ht') { const n = parseFloat(x); v.ht = isNaN(n) ? 0 : n; }
       else if (k === 'name') v.name = x.toUpperCase();
+      linkVps(sl!);
       save(); drawVS(); vsEditor();
     });
     $('ed-vp-' + t).addEventListener('click', e => {
@@ -245,9 +274,9 @@ export function initCoverage(): void {
   });
   $('ovsx').addEventListener('pointerup', () => {
     if (!vdrag) return;
-    const { v } = vdrag;
+    const { v, sl } = vdrag;
     vdrag = null;
-    if (v) V.sel = v.id;
+    if (v) { V.sel = v.id; linkVps(sl); }
     save(); drawVS(); vsEditor();
   });
 }

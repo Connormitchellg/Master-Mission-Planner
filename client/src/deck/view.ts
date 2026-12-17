@@ -218,21 +218,4 @@ export function initDeck(): void {
     if (el && !$('kpage').querySelector('textarea.ked')) editField(el);
   });
   window.addEventListener('resize', () => { if ($('deck').classList.contains('act')) fit(); });
-
-  /* entry points: map bar, OAD panel head, slide bar */
-  const btn = (id: string, after: Element | null, from: string, cb?: () => void) => {
-    if (!after || document.getElementById(id)) return;
-    const b = document.createElement('button');
-    b.id = id; b.textContent = 'PowerPoint'; b.title = 'Brief';
-    b.onclick = () => openDeck(from, cb);
-    after.insertAdjacentElement('afterend', b);
-  };
-  btn('vdeck', document.getElementById('vdata'), 'viewer');
-  const sb = document.getElementById('slidebar');
-  if (sb && !document.getElementById('sdeck')) {
-    const b = document.createElement('button');
-    b.id = 'sdeck'; b.textContent = 'PowerPoint'; b.style.marginLeft = 'auto';
-    b.onclick = () => openDeck('oad', () => window.dispatchEvent(new Event('resize')));
-    sb.appendChild(b);
-  }
 }

@@ -41,8 +41,8 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--acc);outline-off
 #readout{position:absolute;left:10px;bottom:22px;z-index:1000;background:rgba(18,22,27,.92);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font:600 13px ui-monospace,Menlo,Consolas,monospace}
 #msg{position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:1001;background:#5a1d1d;border:1px solid #a33;padding:6px 12px;border-radius:6px;display:none;max-width:80%}
 /* ---------- OAD side panel ---------- */
-#side{position:absolute;left:0;top:0;bottom:0;width:340px;background:var(--ui);border-right:1px solid var(--line);display:flex;flex-direction:column;transition:transform .15s}
-#oad.collapsed #side{transform:translateX(-340px)}
+#side{position:absolute;right:0;top:0;bottom:0;width:340px;background:var(--ui);border-left:1px solid var(--line);display:flex;flex-direction:column;transition:transform .15s}
+#oad.collapsed #side{transform:translateX(340px)}
 #sidehead{display:flex;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line);background:var(--ui2)}
 #sidehead b{flex:1;font-size:15px}
 #sidebody{overflow-y:auto;flex:1;padding:8px 10px 40px}
@@ -67,11 +67,11 @@ details.sec[open]>summary{border-bottom:1px solid var(--line)}
 .btns{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}
 textarea{width:100%;min-height:110px;resize:vertical;font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
 .mvbig{font-size:22px;font-weight:700}
-#opener{position:absolute;left:8px;top:8px;z-index:10;display:none}
+#opener{position:absolute;right:8px;top:8px;z-index:10;display:none}
 #oad.collapsed #opener{display:block}
 /* ---------- OAD page ---------- */
-#stage{position:absolute;left:340px;right:0;top:0;bottom:0;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:#0b0e11;transition:left .15s}
-#oad.collapsed #stage{left:0}
+#stage{position:absolute;left:220px;right:340px;top:0;bottom:0;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:#0b0e11;transition:left .15s}
+#oad.collapsed #stage{right:0}
 #pagewrap{position:relative}
 #obusy{position:absolute;left:50%;top:50%;z-index:50;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:rgba(20,22,26,.82);box-shadow:0 2px 12px rgba(0,0,0,.4);display:none;pointer-events:none}
 #obusy.on{display:block}
@@ -244,3 +244,22 @@ button.dadd{font-size:13px;padding:4px 10px}
 .df textarea,table.dt td textarea{font-family:inherit;font-size:13px}
 table.dt td textarea{min-height:44px}
 table.dt td textarea.mono{font-family:ui-monospace,Consolas,monospace}
+
+/* ---------- products list ---------- */
+#plist{position:absolute;left:0;top:0;bottom:0;width:220px;background:var(--ui);border-right:1px solid var(--line);overflow-y:auto;padding:8px 8px 20px;z-index:20}
+#plist .pg{color:var(--mute);font-size:12px;font-weight:600;padding:10px 6px 4px}
+#stabs{display:block}
+#stabs .tab{display:flex;width:100%;align-items:center;gap:6px;text-align:left;border-color:transparent;background:transparent;padding:6px 8px;margin:0 0 2px;font-size:13px;border-radius:5px}
+#stabs .tab span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#stabs .tab small{display:block;color:var(--mute);font-size:11px}
+#stabs .tab:hover{background:var(--ui3)}
+#stabs .tab.on{background:var(--acc);color:#04121f;font-weight:600}
+#stabs .tab.on small{color:#04121f;opacity:.7}
+#stabs .tab i{font-style:normal;opacity:0;padding:0 4px}
+#stabs .tab:hover i,#stabs .tab.on i{opacity:.7}
+#plist .addw{margin-top:10px}
+#plist #sadd{width:100%}
+#sidehead b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.inh{font-size:11.5px;color:var(--mute);margin-left:10px;font-weight:400}
+.inh a{color:var(--acc);margin-left:4px}
+#start .ct{color:var(--mute);font-size:13px}
