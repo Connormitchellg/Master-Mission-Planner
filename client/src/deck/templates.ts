@@ -386,7 +386,7 @@ export { PRODUCT_NAMES };
 /** The standard deck in briefing order (reference brief). */
 export const BASE_DECK = [
   'cover', 'geo', 'p-slap', 'eotda', 'enemy-div', 'threats', 'assets', 'conops', 'som', 'efst', 'airflow', 'cala', 'routes', 'wpnchk', 'dri', 'eab',
-  'orient', 'p-oad', 'trps', 'p-los', 'p-wez', 'jammer', 'drirings', 'p-elev', 'tactics', 'risk', 'admin', 'questions',
+  'orient', 'p-oad', 'trps', 'points', 'acms', 'p-los', 'p-wez', 'jammer', 'drirings', 'p-elev', 'tactics', 'comm', 'risk', 'admin', 'questions',
 ];
 
 const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];

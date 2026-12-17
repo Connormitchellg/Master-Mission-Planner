@@ -47,6 +47,14 @@ describe('brief deck templates', () => {
   it('fills the comm plan from the comm card', () => {
     expect(texts(entryPages(ctx(scope()), { id: 'x', t: 'comm' })[0].nodes)).toContain('SEMINOLE 21');
   });
+  it('lists ACMs placed on the OAD or added on the Data page', () => {
+    const sc = scope();
+    (sc as any).points = [{ id: 'h', kind: 'HA', num: 'W30', name: 'HA WENDY', lat: 33.25, lon: -115.33, elev: 800, wk: 2, hk: 1.5, fah: '090-120', alt: '300-800' },
+      { id: 'b', kind: 'BP', num: 'W31', name: 'BP SALLY', lat: NaN, lon: NaN, elev: null }];
+    expect(BASE_DECK).toContain('acms');
+    const s = texts(entryPages(ctx(sc), { id: 'x', t: 'acms' })[0].nodes);
+    expect(s).toContain('HA WENDY'); expect(s).toContain('090-120'); expect(s).toContain('2 x 1.5'); expect(s).toContain('BP SALLY');
+  });
   it('marks missing product slides', () => {
     const pg = entryPages(ctx(scope()), { id: 'x', t: 'p-oad' });
     expect(pg[0].ph).toBe(true);
