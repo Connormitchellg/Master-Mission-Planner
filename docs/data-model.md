@@ -66,3 +66,12 @@ Grids in data rows are stored as full MGRS text (`11S MS 6000 6000`). Overlay po
 lat/lon.
 
 To add a field or list, add it to `BRIEF`; the Data page and exports pick it up. Never reuse an id.
+
+## Word export and import
+
+`client/src/io/docx.ts` writes the template as a two-column .docx (Data page: Export Word) and reads
+it back (Import Word). Every fill spot is a content control tagged with its id: `f:<fieldId>` for a
+field, `l:<listId>` for a list (a repeating section), `i:<itemId>` for one entry (blank = new entry),
+`c:<colId>` for a cell. Import matches entries by id, adds new ones and removes entries missing from
+the file, so the file is the whole brief data of the mission. Grids that do not parse are reported and
+left unchanged.

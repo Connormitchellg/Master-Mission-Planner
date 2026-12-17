@@ -247,6 +247,9 @@ export function setCell(L: ListDef, it: Item, c: ColDef, v: string, near: LatLon
       return { ok: true };
     }
     if (c.id === 'kind') {
+      const t = v.trim().toUpperCase(), k = c.opts!.find(o => o === t || POINT_NAMES[o] === t);
+      if (!k) return { ok: false, err: 'Invalid type: ' + v };
+      v = k;
       const dflt = p.name === POINT_NAMES[p.kind] + ' ' + numOf(p);
       setKind(p, v as PointKind);
       if (dflt) p.name = POINT_NAMES[p.kind] + ' ' + numOf(p);

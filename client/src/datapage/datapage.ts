@@ -9,6 +9,7 @@ import {
   type ColDef, type FieldDef, type Item, type ListDef,
 } from '../data/brief';
 import { fetchElev } from '../oad/overlayEditor';
+import { exportDocx, docxXml, parseDocx, applyDocx } from '../io/docx';
 
 let back = 'viewer';
 let onBack: (() => void) | null = null;
@@ -117,7 +118,39 @@ function cellEdit(t: HTMLInputElement, commit: boolean): void {
   if (c.id === 'kind') renderList(L.id);
 }
 
+const scopeTitle = (): string => isStd() ? (STD().name || 'Master mission') : (curM().name || 'Mission');
+
+function exportWord(): void {
+  save();
+  const bytes = exportDocx(S as any, scopeTitle());
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }));
+  a.download = scopeTitle().replace(/[\\/:*?"<>|]+/g, '_') + ' brief data.docx';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+async function importWord(f: File): Promise<void> {
+  let parsed;
+  try {
+    const xml = docxXml(new Uint8Array(await f.arrayBuffer()));
+    parsed = parseDocx(new DOMParser().parseFromString(xml, 'application/xml'));
+  } catch (e) { flash('Import failed: ' + (e as Error).message); return; }
+  const nl = Object.keys(parsed.lists).length, nf = Object.keys(parsed.fields).length;
+  if (!nl && !nf) { flash('No brief data fields in file.'); return; }
+  if (!confirm(`Replace the brief data of ${scopeTitle()} with the file?`)) return;
+  const r = applyDocx(S as any, parsed, nearPoint(), uid);
+  for (const p of r.moved) if (Number.isFinite((p as OverlayPoint).lat)) fetchElev(p as OverlayPoint);
+  save();
+  renderData();
+  flash(r.errors.length ? `Imported. Not read: ${r.errors.slice(0, 4).join('; ')}${r.errors.length > 4 ? ` (+${r.errors.length - 4})` : ''}` : `Imported ${r.fields} fields, ${r.items} list entries.`);
+}
+
 export function initData(): void {
+  $('dio').innerHTML = '<button id="dwexp">Export Word</button><button id="dwimp">Import Word</button><input type="file" id="dwfile" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>';
+  $('dwexp').onclick = exportWord;
+  $('dwimp').onclick = () => $('dwfile').click();
+  $('dwfile').onchange = () => { const f = $<HTMLInputElement>('dwfile').files?.[0]; $('dwfile').value = ''; if (f) void importWord(f); };
   document.addEventListener('mmp:elev', e => elevCell((e as CustomEvent<string>).detail));
   $('dback').onclick = () => { save(); show(back); if (onBack) onBack(); };
   $('dnav').addEventListener('click', e => {
