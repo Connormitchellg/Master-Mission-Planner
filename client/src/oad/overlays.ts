@@ -12,6 +12,7 @@ import { edgeExit } from '../analysis/offmap';
 import { draft } from './overlayEditor';
 import { drawElev } from '../slides/elevation';
 import { drawHM } from './hamap';
+import { lineShown, pointShown, renderVisible } from './visible';
 
 export const KN: Record<string, string> = { T: 'TRP', W: 'WPT', IP: 'IP', HA: 'HA', BP: 'BP', OP: 'OP', LZ: 'LZ', rect: 'square', circle: 'circle', cross: 'cross', FP: 'firing point', LP: 'comm point', TH: 'threat', HC: 'comm point', HT: 'threat' };
 /** These share the W numbers and live in the WPT table. */
@@ -211,10 +212,11 @@ function drawLocal(): string {
 export function drawPoints(): void {
   const g = $('opts');
   if (!fc) { g.innerHTML = ''; return; }
+  syncRoutes(S.points, S.lines);
+  renderVisible();
   if (!S.vis.points) { g.innerHTML = drawLocal(); return; }
   const ord: Record<string, number> = { HA: 0, BP: 0, W: 1, OP: 1, LZ: 1, IP: 2, T: 3 };
-  syncRoutes(S.points, S.lines);
-  g.innerHTML = drawLocal() + (SHP() || []).map(drawShape).join('') + LNS().map(drawLine).join('') + [...PTS()].sort((a, b) => ord[a.kind] - ord[b.kind]).map(drawPt).join('') + '<g id="odraft"></g>';
+  g.innerHTML = drawLocal() + (SHP() || []).map(drawShape).join('') + LNS().filter(lineShown).map(drawLine).join('') + PTS().filter(pointShown).sort((a, b) => ord[a.kind] - ord[b.kind]).map(drawPt).join('') + '<g id="odraft"></g>';
   drawDraft();
   drawElev();
   drawHM();

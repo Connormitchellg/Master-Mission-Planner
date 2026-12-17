@@ -32,6 +32,10 @@ this their own waypoints.
 Points added on the Data page without a grid have no position (`lat`/`lon` not finite) and are not drawn
 until a grid is entered or they are placed. `PTS()` in `state.ts` returns placed points only.
 
+Each OAD slide shows the waypoints (every WPT table kind) and routes inside its frame. `slide.show` holds
+the ones shown or hidden by hand, by id, and covers the map symbols and the WPT table (`oad/visible.ts`).
+TRPs are not filtered. The scope toggles in `vis` still apply on top.
+
 ## Brief template
 
 `client/src/data/brief.ts` lays the brief out in the order of New Air NTTP Appendix A, Table A-1

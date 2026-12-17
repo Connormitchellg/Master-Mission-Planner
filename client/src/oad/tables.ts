@@ -5,11 +5,12 @@ import { $, esc } from '../lib/dom';
 import { mgrs } from '../lib/mgrs';
 import { fc } from './page';
 import { WK, numOf } from './overlays';
+import { pointShown } from './visible';
 
 export function renderTables(): void {
   for (const k of ['wpt', 'tgt']) {
     const kinds: string[] = k === 'wpt' ? WK : ['T'], dg = +(k === 'wpt' ? S.pw : S.pt);
-    const pts = (S.points as OverlayPoint[]).filter(p => kinds.includes(p.kind)).sort((a, b) => numOf(a) - numOf(b));
+    const pts = (S.points as OverlayPoint[]).filter(p => kinds.includes(p.kind) && pointShown(p)).sort((a, b) => numOf(a) - numOf(b));
     const g = fc ? mgrs(fc[0], fc[1], dg) : { gzd: '', sq: '' };
     /* points without a grid stay in the table with the grid blank */
     const ms = pts.map(p => Number.isFinite(p.lat) && Number.isFinite(p.lon) ? mgrs(p.lat, p.lon, dg) : null), pm = ms.filter((m): m is NonNullable<typeof m> => !!m);

@@ -166,6 +166,7 @@ table.jt td.l{text-align:left}
 #oelev,#ovs,#ovsx,#ohm{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
 #ovsx .hit,#ohm .hit{pointer-events:all;cursor:move}
 #page.adding #ohm *{pointer-events:none!important}
+#vislist{max-height:260px;overflow:auto}#vislist .tg{padding:2px 0}#vislist .vh{color:var(--mute);font-size:12px;margin:4px 0 2px}
 #hmtrps .tg{padding:1px 0;gap:6px}#hmtrps input{width:auto}
 #page.adding #ovsx *{pointer-events:none!important}
 #oelev .hit{pointer-events:all;cursor:move}
