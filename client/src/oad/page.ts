@@ -186,7 +186,7 @@ export function initPage(): void {
   $('toggles').onchange = e => { const t = e.target as HTMLInputElement; S.vis[t.dataset.k!] = t.checked; save(); applyVis(); };
   $('back').onclick = () => {
     showViewer();
-    setTimeout(() => { if (S.frame) jumpTo(S.frame.c, map.getZoom(), S.frame.c); drawViewerGrid(); }, 0);
+    setTimeout(() => { if (S.frame) jumpTo(S.frame.c, map.getZoom()); drawViewerGrid(); }, 0);
   };
   $('obase').onchange = e => setOBase((e.target as HTMLSelectElement).value);
   $('north').onchange = e => {
