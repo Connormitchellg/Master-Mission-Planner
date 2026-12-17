@@ -75,6 +75,10 @@ export function buildDoc(src: LegacyStorage, now: number = Date.now()): PlannerD
     if (!DB.local) DB.local = seedLocal();
     DB.mig7 = 1;
   }
+  if (!DB.mig8) {
+    for (const m of DB.masters) for (const x of m.missions) { ownBlocks(x, m); tagFromMaster(x, m); }
+    DB.mig8 = 1;
+  }
   if (!DB.local) DB.local = [];
   if (!DB.masters.some(m => m.id === DB!.cm)) DB.cm = DB.masters[0].id;
   return DB;
@@ -83,6 +87,34 @@ export function buildDoc(src: LegacyStorage, now: number = Date.now()): PlannerD
 /** Local points library seed: Southern California airfields. */
 export function seedLocal(): LocalPoint[] {
   return SOCAL_AIRFIELDS.map(([ident, name, type, lat, lon, elev], i) => ({ id: 'af' + i, ident, name, type, lat, lon, elev }));
+}
+
+/** Info blocks that earlier versions took live from the master: the mission keeps the values it showed. */
+function ownBlocks(x: Scope, master: Scope): void {
+  for (const k of INH) if (x[k] == null) x[k] = dc(master[k] ?? DEF[k]);
+}
+
+/** Marks the list entries, points and lines a mission holds as copies of its master's (same id). */
+export function tagFromMaster(x: Scope, master: Scope): void {
+  const ids = (a: { id: string }[] | undefined) => new Set((a || []).map(q => q.id));
+  const mp = ids(master.points), ml = ids(master.lines);
+  for (const p of x.points || []) if (mp.has(p.id)) p.fm = true;
+  for (const l of x.lines || []) if (ml.has(l.id)) l.fm = true;
+  for (const [k, rows] of Object.entries(x.rows || {})) {
+    const mr = ids(master.rows?.[k]);
+    for (const r of rows) if (mr.has(r.id)) r.fm = '1';
+  }
+}
+
+/** New mission under a master: a copy of everything the master holds except its slides. The master only
+    pre-fills; after this the two are independent. Copied list entries carry fm. */
+export function missionFrom(master: Scope, id: string): Scope {
+  const M: any = { id };
+  for (const k of MK) M[k] = master[k] == null ? dc(DEF[k]) : dc(master[k]);
+  M.points = dc(master.points || []); M.lines = dc(master.lines || []);
+  M.slides = []; M.slide = null;
+  tagFromMaster(M, master);
+  return M;
 }
 
 /** Copy of a mission for another master mission: its own overlays and slides, and the info blocks

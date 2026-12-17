@@ -14,6 +14,8 @@ export interface Frame { c: LatLon; scale: number; w: number; h: number; n?: 'tr
 
 export interface OverlayPoint {
   id: string;
+  /** Copied from the master mission when the mission was created. */
+  fm?: boolean;
   kind: PointKind;
   num: string;
   name: string;
@@ -41,6 +43,8 @@ export interface OverlayPoint {
 
 export interface OverlayLine {
   id: string;
+  /** Copied from the master mission when the mission was created. */
+  fm?: boolean;
   /** Missing on lines saved before kinds existed: a generic line. */
   kind?: LineKind;
   style: LineStyle;
@@ -250,4 +254,6 @@ export interface PlannerDoc {
   local?: LocalPoint[];
   /** Local points seeded. */
   mig7?: number;
+  /** Missions own every info block (no live master values); master-copied items tagged. */
+  mig8?: number;
 }

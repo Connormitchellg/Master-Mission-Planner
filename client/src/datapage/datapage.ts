@@ -3,7 +3,7 @@
 import { S, DB, STD, isStd, curM, save } from '../state';
 import { $, esc, flash, uid, show } from '../lib/dom';
 import { gridOf } from '../lib/mgrs';
-import type { LocalPoint, OverlayPoint, Slide } from '../data/types';
+import type { LocalPoint, OverlayLine, OverlayPoint, Slide } from '../data/types';
 import {
   BRIEF, LISTS, FIELDS, isList, getField, setField, listItems, getCell, setCell, addItem, removeItem, itemId, readGrid, POINT_NAMES,
   type ColDef, type FieldDef, type Item, type ListDef,
@@ -22,13 +22,15 @@ export function nearPoint(): [number, number] | null {
 const LOCAL_ID = 'local';
 const LOCAL_TYPES: LocalPoint['type'][] = ['Airfield', 'Military airfield', 'LZ', 'FARP', 'Other'];
 
-/* comm card, stack, TPL and data block come from the master mission until made mission-specific */
-const INH_KEYS = ['comm', 'stack', 'tpl', 'data'];
-function inhHtml(k: string): string {
-  if (isStd()) return '';
-  return curM()[k] != null
-    ? `<span class="inh">Mission <a href="#" data-bs="${k}" data-to="std">Use master</a></span>`
-    : `<span class="inh">Master <a href="#" data-bs="${k}" data-to="own">Make mission-specific</a></span>`;
+/** Badge on list entries the mission took from its master mission when it was created. */
+const fmHtml = (it: Item): string => !isStd() && !Array.isArray(it) && (it as { fm?: unknown }).fm ? '<span class="fm" title="From master mission">Master</span>' : '';
+
+/** Names offered in Route / IP and HA / BP cells. */
+function refLists(): string {
+  const pts = (S.points || []) as OverlayPoint[], lns = (S.lines || []) as OverlayLine[];
+  const opt = (a: string[]) => [...new Set(a.filter(Boolean))].map(n => `<option value="${esc(n)}">`).join('');
+  return `<datalist id="dl-route">${opt([...lns.filter(l => l.kind === 'route').map(l => l.name), ...pts.filter(p => p.kind === 'IP').map(p => p.name)])}</datalist>`
+    + `<datalist id="dl-acm">${opt(pts.filter(p => p.kind === 'HA' || p.kind === 'BP').map(p => p.name))}</datalist>`;
 }
 
 function fieldHtml(f: FieldDef): string {
@@ -38,27 +40,44 @@ function fieldHtml(f: FieldDef): string {
   else if (f.type === 'enum') inp = `<select ${a}><option value=""></option>${f.opts!.map(o => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
   else if (f.type === 'date') inp = `<input type="date" ${a} value="${esc(v)}">`;
   else inp = `<input ${a} value="${esc(v)}"${f.type === 'time' ? ' placeholder="HHMM" class="tm"' : ''}>`;
-  const ik = f.path && INH_KEYS.includes(f.path[0]) ? f.path[0] : '';
-  return `<div class="df${f.type === 'area' ? ' wide' : ''}"><label>${esc(f.label)}${ik ? inhHtml(ik) : ''}</label>${inp}</div>`;
+  return `<div class="df${f.type === 'area' ? ' wide' : ''}"><label>${esc(f.label)}</label>${inp}</div>`;
 }
 
 function cellHtml(L: ListDef, it: Item, c: ColDef, id: string): string {
   const v = getCell(L, it, c), a = `data-l="${L.id}" data-i="${esc(id)}" data-c="${c.id}"`;
   if (c.type === 'enum') {
     const names = L.src.k === 'points' && c.id === 'kind' ? POINT_NAMES : null;
-    return `<select ${a}>${L.src.k === 'rows' ? '<option value=""></option>' : ''}${c.opts!.map(o => `<option value="${esc(o)}" ${o === v ? 'selected' : ''}>${esc(names ? names[o] : o)}</option>`).join('')}</select>`;
+    return `<select ${a}>${L.src.k === 'rows' && !c.def ? '<option value=""></option>' : ''}${c.opts!.map(o => `<option value="${esc(o)}" ${o === v ? 'selected' : ''}>${esc(names ? names[o] : o)}</option>`).join('')}</select>`;
   }
   if (c.type === 'grids') return `<textarea class="mono" ${a} rows="${Math.max(2, v.split('\n').length)}">${esc(v)}</textarea>`;
+  if (c.type === 'windows') return `<textarea class="mono" ${a} rows="${Math.max(2, v.split('\n').length)}" placeholder="2100-2200 CAS">${esc(v)}</textarea>`;
+  if (c.ref) return `<input ${a} value="${esc(v)}" list="dl-${c.ref}">`;
   const cls = c.type === 'grid' ? 'mono' + (L.src.k === 'points' && !v ? ' need' : '') : '';
   return `<input ${a} value="${esc(v)}"${cls ? ` class="${cls}"` : ''}${c.type === 'grid' ? ' placeholder="Grid"' : ''}>`;
 }
 
 function listHtml(L: ListDef): string {
+  if (L.cards) return cardsHtml(L);
   const its = listItems(S as any, L);
-  return `<div class="dl" data-list="${L.id}"><div class="dlh"><b>${esc(L.label)}</b><span class="ct">${its.length || ''}</span>${L.src.k === 'grid' ? inhHtml(L.src.key) : ''}</div>
+  return `<div class="dl" data-list="${L.id}"><div class="dlh"><b>${esc(L.label)}</b><span class="ct">${its.length || ''}</span></div>
     <table class="dt"><thead><tr>${L.cols.map(c => `<th>${esc(c.label)}</th>`).join('')}<th></th></tr></thead><tbody>
-    ${its.map(it => { const id = itemId(S as any, L, it); return `<tr data-row="${esc(id)}">${L.cols.map(c => `<td class="c-${c.type}">${cellHtml(L, it, c, id)}</td>`).join('')}<td class="x"><button data-rdel="${L.id}" data-i="${esc(id)}" title="Remove">&times;</button></td></tr>`; }).join('')}
+    ${its.map(it => { const id = itemId(S as any, L, it); return `<tr data-row="${esc(id)}">${L.cols.map(c => `<td class="c-${c.type}">${cellHtml(L, it, c, id)}</td>`).join('')}<td class="x">${fmHtml(it)}<button data-rdel="${L.id}" data-i="${esc(id)}" title="Remove">&times;</button></td></tr>`; }).join('')}
     </tbody></table><button class="dadd" data-radd="${L.id}">+ Add ${esc(L.item)}</button></div>`;
+}
+
+/** A list edited as cards, one group per option of the group column (air assets: tasked, contingency). */
+function cardsHtml(L: ListDef): string {
+  const its = listItems(S as any, L), g = L.cols.find(c => c.id === L.cards!.group)!;
+  const groups = g.opts!.map(o => {
+    const mine = its.filter(it => getCell(L, it, g) === o);
+    const cards = mine.map(it => {
+      const id = itemId(S as any, L, it);
+      return `<div class="dcard" data-row="${esc(id)}"><div class="dch">${fmHtml(it)}<button data-rdel="${L.id}" data-i="${esc(id)}" title="Remove">&times;</button></div>
+        <div class="dcg">${L.cols.map(c => `<div class="dcf c-${c.type}${c.type === 'windows' || c.id === 'ord' || c.id === 'cap' ? ' wide' : ''}"><label>${esc(c.label)}</label>${cellHtml(L, it, c, id)}</div>`).join('')}</div></div>`;
+    }).join('');
+    return `<div class="dcgrp"><div class="dcgh">${esc(o)}<span class="ct">${mine.length || ''}</span></div>${cards}<button class="dadd" data-radd="${L.id}" data-rv="${esc(o)}">+ Add ${esc(o.toLowerCase())} ${esc(L.item)}</button></div>`;
+  }).join('');
+  return `<div class="dl dlc" data-list="${L.id}"><div class="dlh"><b>${esc(L.label)}</b><span class="ct">${its.length || ''}</span></div>${groups}</div>`;
 }
 
 function sectionHtml(sec: typeof BRIEF[number]): string {
@@ -93,7 +112,7 @@ export function renderData(): void {
   $('dtitle').textContent = 'Mission data';
   $('dnav').innerHTML = BRIEF.map(s => `<a href="#" data-go="${s.id}">${esc(s.title)}</a>`).join('');
   const st = $('dmain').scrollTop;
-  $('dmain').innerHTML = BRIEF.map(sectionHtml).join('');
+  $('dmain').innerHTML = refLists() + BRIEF.map(sectionHtml).join('');
   $('dmain').scrollTop = st;
 }
 
@@ -133,7 +152,7 @@ function cellEdit(t: HTMLInputElement, commit: boolean): void {
   if (commit && c.type !== 'grids') t.value = getCell(L, it, c);
   if (r.moved && L.src.k === 'points') { const p = it as OverlayPoint; t.classList.toggle('need', !Number.isFinite(p.lat)); if (Number.isFinite(p.lat)) fetchElev(p); }
   save();
-  if (c.id === 'kind') renderList(L.id);
+  if (c.id === 'kind' || (L.cards && c.id === L.cards.group)) renderList(L.id);
 }
 
 const scopeTitle = (): string => isStd() ? (STD().name || 'Master mission') : (curM().name || 'Mission');
@@ -195,11 +214,11 @@ export function initData(): void {
     const tg = e.target as HTMLElement;
     const a = tg.closest('[data-radd]') as HTMLElement | null, d = tg.closest('[data-rdel]') as HTMLElement | null;
     if (a) {
-      const L = LISTS[a.dataset.radd!];
-      addItem(S as any, L, uid());
+      const L = LISTS[a.dataset.radd!], it = addItem(S as any, L, uid());
+      if (L.cards && a.dataset.rv) (it as Record<string, string>)[L.cards.group] = a.dataset.rv;
       save(); renderList(L.id);
-      const rows = document.querySelectorAll(`#dmain .dl[data-list="${L.id}"] tbody tr`);
-      (rows[rows.length - 1]?.querySelector('input,select,textarea') as HTMLElement | null)?.focus();
+      const rows = document.querySelectorAll(`#dmain .dl[data-list="${L.id}"] [data-row="${esc(itemId(S as any, L, it))}"]`);
+      (rows[0]?.querySelector('input:not([data-c="' + (L.cards?.group || '') + '"]),textarea') as HTMLElement | null)?.focus();
     }
     if (d) {
       const L = LISTS[d.dataset.rdel!], it = findItem(L, d.dataset.i!);

@@ -8,8 +8,9 @@
    scope.rows (lists). Pure data and accessors: no DOM. See docs/data-model.md. */
 import type { DataRow, LineKind, OverlayLine, OverlayPoint, PointKind, Scope } from './types';
 import { gridOf, mgrsStr, parseLoc, parseLocNear, type LatLon } from '../lib/mgrs';
+import { parseWindows, fmtWindow } from '../analysis/flow';
 
-export type FieldType = 'text' | 'area' | 'time' | 'date' | 'num' | 'grid' | 'grids' | 'enum';
+export type FieldType = 'text' | 'area' | 'time' | 'date' | 'num' | 'grid' | 'grids' | 'enum' | 'windows';
 
 export interface FieldDef {
   id: string;
@@ -20,7 +21,13 @@ export interface FieldDef {
   path?: string[];
 }
 
-export interface ColDef { id: string; label: string; type: FieldType; opts?: string[] }
+export interface ColDef {
+  id: string; label: string; type: FieldType; opts?: string[];
+  /** Value an empty cell reads as. */
+  def?: string;
+  /** Names offered while typing: routes and IPs, or ACMs. */
+  ref?: 'route' | 'acm';
+}
 
 /** Where a list's items live. */
 export type ListSrc =
@@ -36,6 +43,8 @@ export interface ListDef {
   item: string;
   cols: ColDef[];
   src: ListSrc;
+  /** Edited as cards, grouped by this column's options (Data page). */
+  cards?: { group: string };
 }
 
 export interface SectionDef { id: string; title: string; items: Array<FieldDef | ListDef> }
@@ -47,6 +56,9 @@ const A = (id: string, label: string): FieldDef => ({ id, label, type: 'area' })
 const TM = (id: string, label: string): FieldDef => ({ id, label, type: 'time' });
 const C = (id: string, label: string, type: FieldType = 'text', opts?: string[]): ColDef => ({ id, label, type, ...(opts ? { opts } : {}) });
 const R = (id: string, label: string, item: string, cols: ColDef[]): ListDef => ({ id, label, item, cols, src: { k: 'rows' } });
+
+export const ASSET_CATS = ['Tasked', 'Contingency'];
+export const ASSET_STATUS = ['Notional', 'Actual'];
 
 export const THREAT_TYPES = ['SAM', 'AAA', 'MANPADS', 'Air', 'IDF', 'Ground', 'EW', 'Other'];
 export const ACM_TYPES: PointKind[] = ['HA', 'BP'];
@@ -82,12 +94,18 @@ export const BRIEF: SectionDef[] = [
     id: 'friendly', title: '3. Friendly situation', items: [
       A('higher', "Higher's mission"), A('intent', "Commander's intent"),
       R('phases', 'Scheme of maneuver', 'phase', [C('name', 'Phase'), C('desc', 'Description'), C('trig', 'Trigger'), C('start', 'Start', 'time'), C('end', 'End', 'time')]),
-      R('assets', 'Air assets and adjacent units', 'asset', [C('cs', 'C/S'), C('type', 'Type'), C('freq', 'Freq'), C('loc', 'Location'), C('cap', 'Capabilities'), C('ord', 'Ordnance'), C('tos', 'TOS')]),
+      {
+        id: 'assets', label: 'Air assets', item: 'asset', src: { k: 'rows' }, cards: { group: 'cat' }, cols: [
+          { ...C('cat', 'Category', 'enum', ASSET_CATS), def: 'Tasked' }, C('cs', 'C/S'), C('num', 'No.'), C('type', 'Type'), C('role', 'Role'), C('ord', 'Ordnance'),
+          { ...C('status', 'Status', 'enum', ASSET_STATUS), def: 'Notional' }, C('tos', 'Windows', 'windows'), C('alert', 'Alert'), C('loc', 'Location'),
+          C('play', 'Playtime'), C('freq', 'Freq'), { ...C('route', 'Route / IP'), ref: 'route' }, { ...C('ha', 'HA / BP'), ref: 'acm' }, C('altb', 'Alt block'), C('cap', 'Capabilities'),
+        ],
+      },
       R('jtacs', 'JTACs and key players', 'player', [C('role', 'Role'), C('cs', 'C/S'), C('net', 'Net'), C('color', 'Color'), C('grid', 'Location', 'grid')]),
       R('idf', 'IDF assets', 'IDF asset', [C('cs', 'C/S'), C('type', 'Type'), C('freq', 'Freq'), C('grid', 'Location', 'grid'), C('maxord', 'Max ord'), C('pdf', 'PDF'), C('resp', 'Response')]),
       R('fscm', 'FSCMs', 'FSCM', [C('name', 'Name'), C('type', 'Type', 'enum', ['RFA', 'NFA', 'FFA', 'ROZ', 'CFL', 'FSCL', 'RFL', 'Boundary', 'Other']), C('agency', 'Agency'), C('eff', 'Effective'), C('desc', 'Description')]),
       { id: 'pl', label: 'Phase lines and boundaries', item: 'phase line', cols: [C('name', 'Name'), C('grids', 'Grids', 'grids')], src: { k: 'lines', kind: 'pl' } },
-      R('efst', 'EFSTs', 'EFST', [C('task', 'Task'), C('purpose', 'Purpose'), C('method', 'Method'), C('effect', 'Effect')]),
+      R('efst', 'EFSTs', 'EFST', [C('name', 'Name'), C('task', 'Task'), C('purpose', 'Purpose'), C('method', 'Method'), C('effect', 'Effect'), C('ord', 'Ord req')]),
       A('fires', 'Intent for fires, priority targets'), T('marks', 'Marking capability'), T('fmark', 'Friendly marking'),
       A('gonogo', 'Go / no-go, minimum boots on deck'), A('roe', 'ROE'),
     ],
@@ -194,7 +212,7 @@ const placed = (p: { lat: number; lon: number }): boolean => Number.isFinite(p.l
 export function getCell(L: ListDef, it: Item, c: ColDef): string {
   const s = L.src;
   if (s.k === 'grid') return (it as string[])[+c.id] ?? '';
-  if (s.k === 'rows') return (it as DataRow)[c.id] ?? '';
+  if (s.k === 'rows') return (it as DataRow)[c.id] || c.def || '';
   if (s.k === 'points') {
     const p = it as OverlayPoint;
     if (c.id === 'grid') return placed(p) ? gridOf(p.lat, p.lon) : '';
@@ -225,6 +243,11 @@ export function setCell(L: ListDef, it: Item, c: ColDef, v: string, near: LatLon
   if (s.k === 'rows') {
     let t = v;
     if (c.type === 'grid' && v.trim()) { const r = readGrid(v, near); if (r) t = mgrsStr(r[0], r[1], 8); }
+    if (c.type === 'windows' && v.trim()) {
+      const w = parseWindows(v);
+      if (w.bad.length) return { ok: false, err: 'Invalid window: ' + w.bad[0] };
+      t = w.wins.map(fmtWindow).join('\n');
+    }
     if (t === '') delete (it as DataRow)[c.id]; else (it as DataRow)[c.id] = t;
     return { ok: true };
   }

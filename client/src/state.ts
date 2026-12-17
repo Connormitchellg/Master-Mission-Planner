@@ -1,6 +1,6 @@
 /* Working state. S holds the open scope (master mission or mission) plus map-view settings;
    DB is the whole document. Edits go to S, save() writes them back to DB and persists. */
-import { DEF, MK, INH, VK } from './data/defaults';
+import { DEF, MK, VK } from './data/defaults';
 import { buildDoc, fixSlides } from './data/migrate';
 import { saveDoc, saveOnExit } from './data/api';
 import type { OverlayLine, OverlayPoint, OverlayShape, PlannerDoc, Scope, Slide } from './data/types';
@@ -36,8 +36,8 @@ export function loadScope(): void {
   const M = curM();
   fixSlides(M, STD());
   for (const k of MK) {
-    let v = (INH.includes(k) && M !== STD() && M[k] == null) ? STD()[k] : M[k];
-    if (v === undefined || (v === null && !INH.includes(k))) v = dc(DEF[k]);
+    let v = M[k];
+    if (v == null) v = dc(DEF[k]);
     S[k] = v;
   }
   if (!S.points) S.points = [];
@@ -54,10 +54,7 @@ export function loadScope(): void {
 
 export function syncBack(): void {
   const M = curM();
-  for (const k of MK) {
-    if (INH.includes(k) && M !== STD() && S[k] === STD()[k]) M[k] = null;
-    else M[k] = S[k];
-  }
+  for (const k of MK) M[k] = S[k];
 }
 
 let saveT: ReturnType<typeof setTimeout> | undefined;
